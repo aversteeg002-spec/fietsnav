@@ -1,0 +1,3490 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="FietsNav" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%2326406E'/%3E%3Ccircle cx='90' cy='90' r='54' fill='none' stroke='%23DAA24F' stroke-width='11'/%3E%3Cpolygon points='112,68 98,100 66,112 80,80' fill='%23DAA24F'/%3E%3C/svg%3E" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Fiets & Wandel Navigatie</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --primary-main: #26406E;
+      --menu-accent: #DAA24F;
+      --ice-tint: #DAA24F;
+      --ice-tint-soft: #fbf4e8;
+      --card-bg: #ffffff;
+      --text-main: #182232;
+      --text-muted: #5a6872;
+      --border-light: #f0dec0;
+      --danger-soft: #fdf0ed;
+      --danger-main: #c0392b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      background: #e5e5ea;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      transition: transform 0.35s ease;
+      transform-origin: center center;
+    }
+
+    /* Keep markers readable when map rotates in Heading-Up mode */
+    .knooppunt-marker, .poi-marker, .wp-pin-badge {
+      transition: transform 0.35s ease;
+      transform: rotate(var(--counter-rot, 0deg));
+    }
+
+    /* Top Navigation HUD (#26406E + #DAA24F accents) */
+    #nav-banner {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 10px) + 8px);
+      left: 12px;
+      right: 12px;
+      z-index: 2000;
+      pointer-events: auto;
+      background-color: var(--primary-main);
+      color: #ffffff;
+      border-radius: 20px;
+      padding: 13px 15px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 10px 28px rgba(38, 64, 110, 0.34);
+      border: 1.5px solid rgba(218, 162, 79, 0.35);
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    #nav-banner.off-route {
+      background-color: #7c231b;
+      border-color: #f5b7b1;
+    }
+
+    #nav-icon-box {
+      width: 52px;
+      height: 52px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    #nav-info {
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+
+    #nav-distance {
+      font-size: 1.85rem;
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: -0.6px;
+      color: var(--ice-tint);
+      font-variant-numeric: tabular-nums;
+    }
+
+    #nav-instruction {
+      font-size: 0.98rem;
+      font-weight: 600;
+      color: #ffffff;
+      opacity: 0.98;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #nav-current-street {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ice-tint);
+      opacity: 0.94;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: none;
+    }
+
+    #nav-current-street.visible {
+      display: block;
+    }
+
+    .hud-right-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    #weather-pill {
+      background: rgba(218, 162, 79, 0.16);
+      border: 1px solid rgba(218, 162, 79, 0.35);
+      border-radius: 11px;
+      padding: 5px 8px;
+      text-align: right;
+      font-size: 0.74rem;
+      font-weight: 600;
+      line-height: 1.25;
+      color: var(--ice-tint);
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background-color 0.2s ease, transform 0.15s ease;
+    }
+
+    #weather-pill:active, #weather-pill.active {
+      background: var(--menu-accent);
+      color: #26406E;
+    }
+
+    /* Hourly Weather Forecast Overlay (20s auto-close) */
+    #weather-forecast-card {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 10px) + 92px);
+      left: 12px;
+      right: 12px;
+      max-width: 440px;
+      margin: 0 auto;
+      z-index: 2500;
+      background: rgba(38, 64, 110, 0.96);
+      backdrop-filter: blur(6px);
+      color: #ffffff;
+      border: 1.5px solid var(--ice-tint);
+      border-radius: 18px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 30px rgba(22, 37, 64, 0.38);
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      pointer-events: auto;
+    }
+
+    #weather-forecast-card.visible {
+      display: flex;
+    }
+
+    .wf-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--ice-tint);
+    }
+
+    .wf-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+      text-align: center;
+    }
+
+    .wf-slot {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(218, 162, 79, 0.28);
+      border-radius: 11px;
+      padding: 6px 3px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wf-hour {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--ice-tint);
+    }
+
+    .wf-temp {
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .wf-meta {
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.85);
+      line-height: 1.15;
+    }
+
+    /* Landscape Navigation Compact Mode */
+    @media (orientation: landscape) {
+      body.is-navigating #bottom-bar {
+        display: none !important;
+      }
+
+      body.is-navigating #nav-banner {
+        top: calc(env(safe-area-inset-top, 4px) + 4px);
+        left: 10px;
+        right: 10px;
+        padding: 6px 11px;
+        border-radius: 14px;
+        gap: 9px;
+      }
+
+      body.is-navigating #nav-icon-box {
+        width: 34px;
+        height: 34px;
+      }
+
+      body.is-navigating #nav-icon-box svg {
+        width: 34px;
+        height: 34px;
+      }
+
+      body.is-navigating #nav-distance {
+        font-size: 1.25rem;
+        line-height: 1.05;
+      }
+
+      body.is-navigating #nav-instruction {
+        font-size: 0.82rem;
+        margin-top: 1px;
+      }
+
+      body.is-navigating #nav-current-street {
+        font-size: 0.7rem;
+        margin-top: 1px;
+      }
+
+      body.is-navigating #weather-pill {
+        padding: 3px 6px;
+        font-size: 0.68rem;
+        line-height: 1.15;
+      }
+
+      body.is-navigating .hud-icon-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+      }
+
+      body.is-navigating #map-controls {
+        top: calc(env(safe-area-inset-top, 4px) + 62px);
+        gap: 6px;
+      }
+
+      body.is-navigating .ctrl-btn {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+      }
+
+      body.is-navigating #weather-forecast-card {
+        top: calc(env(safe-area-inset-top, 4px) + 58px);
+      }
+    }
+
+    .hud-icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      border: 1px solid rgba(218, 162, 79, 0.35);
+      background: rgba(218, 162, 79, 0.16);
+      color: var(--ice-tint);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .hud-icon-btn.active {
+      background: var(--menu-accent);
+      border-color: var(--menu-accent);
+      color: #26406E;
+    }
+
+    /* Right Floating Controls */
+    #map-controls {
+      position: fixed;
+      right: 12px;
+      top: calc(env(safe-area-inset-top, 10px) + 104px);
+      z-index: 2100;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ctrl-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      border: 1.5px solid var(--ice-tint);
+      background: #ffffff;
+      color: var(--primary-main);
+      box-shadow: 0 4px 12px rgba(38, 64, 110, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .ctrl-btn.active {
+      background: var(--primary-main);
+      border-color: var(--primary-main);
+      color: var(--ice-tint);
+    }
+
+    .ctrl-btn.heading-mode {
+      background: var(--menu-accent);
+      border-color: var(--menu-accent);
+      color: #26406E;
+    }
+
+    /* Bottom Compact Status Bar */
+    #bottom-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2200;
+      pointer-events: auto;
+      background: var(--card-bg);
+      border-top: 2px solid var(--ice-tint);
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      padding: 11px 14px calc(env(safe-area-inset-bottom, 10px) + 10px);
+      box-shadow: 0 -6px 24px rgba(38, 64, 110, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      text-align: center;
+      background: var(--ice-tint-soft);
+      border-radius: 14px;
+      padding: 8px 3px;
+    }
+
+    .stat-value {
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--primary-main);
+      line-height: 1.15;
+      letter-spacing: -0.3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-unit {
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-left: 1px;
+    }
+
+    .stat-label {
+      font-size: 0.67rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .bottom-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .action-btn {
+      height: 42px;
+      border-radius: 12px;
+      border: 1.5px solid var(--ice-tint);
+      background: var(--ice-tint-soft);
+      color: var(--primary-main);
+      font-size: 0.86rem;
+      font-weight: 700;
+      padding: 0 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .action-btn:disabled {
+      opacity: 0.38;
+      pointer-events: none;
+    }
+
+    .action-btn.primary {
+      background: var(--primary-main);
+      color: #ffffff;
+      border: 1.5px solid var(--menu-accent);
+      flex: 1.6;
+    }
+
+    /* Central Route Planning Popup Modal */
+    #planner-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 3000;
+      background: rgba(22, 37, 64, 0.52);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      pointer-events: auto;
+    }
+
+    #planner-backdrop.open {
+      display: flex;
+    }
+
+    #planner-modal {
+      background: #ffffff;
+      width: 100%;
+      max-width: 480px;
+      max-height: 86vh;
+      border-radius: 22px;
+      box-shadow: 0 18px 48px rgba(38, 64, 110, 0.34);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1.5px solid var(--ice-tint);
+    }
+
+    .modal-header {
+      background: var(--primary-main);
+      color: #ffffff;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-header h2 {
+      font-size: 1.06rem;
+      font-weight: 700;
+      color: var(--ice-tint);
+    }
+
+    .modal-close {
+      background: var(--menu-accent);
+      border: none;
+      color: #26406E;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+    }
+
+    .modal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: #fdfaf5;
+    }
+
+    .section-card {
+      background: var(--ice-tint-soft);
+      border: 1.5px solid var(--ice-tint);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .section-title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--primary-main);
+    }
+
+    .btn-wis-sec {
+      background: rgba(218, 162, 79, 0.22);
+      color: var(--primary-main);
+      border: 1px solid var(--menu-accent);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .row-flex {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .field-tag {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--primary-main);
+      width: 44px;
+      flex-shrink: 0;
+    }
+
+    select.ui-select, input.ui-input {
+      flex: 1;
+      height: 38px;
+      border-radius: 10px;
+      border: 1.5px solid var(--ice-tint);
+      background: #ffffff;
+      color: var(--text-main);
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 0 10px;
+      min-width: 0;
+    }
+
+    select.ui-select:focus, input.ui-input:focus {
+      outline: none;
+      border-color: var(--primary-main);
+    }
+
+    button.ui-btn, label.ui-btn {
+      height: 38px;
+      padding: 0 11px;
+      border-radius: 10px;
+      border: 1.5px solid var(--menu-accent);
+      background: #ffffff;
+      color: var(--primary-main);
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      touch-action: manipulation;
+    }
+
+    button.ui-btn.accent {
+      background: var(--menu-accent);
+      color: #26406E;
+      font-weight: 800;
+      border: none;
+    }
+
+    button.ui-btn.primary {
+      background: var(--primary-main);
+      color: var(--ice-tint);
+      border: none;
+    }
+
+    .toggle-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill-btn {
+      padding: 6px 10px;
+      border-radius: 20px;
+      border: 1.5px solid var(--menu-accent);
+      background: #ffffff;
+      color: var(--primary-main);
+      font-size: 0.77rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      touch-action: manipulation;
+    }
+
+    .pill-btn.active {
+      background: var(--menu-accent);
+      color: #26406E;
+      border-color: var(--menu-accent);
+    }
+
+    #waypoint-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    .wp-item {
+      background: #ffffff;
+      border: 1px solid var(--ice-tint);
+      border-radius: 9px;
+      padding: 6px 9px;
+      font-size: 0.79rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .wp-item-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .wp-badge {
+      background: var(--primary-main);
+      color: var(--ice-tint);
+      font-size: 0.7rem;
+      font-weight: 800;
+      min-width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .wp-item span.wp-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .wp-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .wp-mini-btn {
+      background: var(--ice-tint-soft);
+      border: 1px solid var(--ice-tint);
+      color: var(--primary-main);
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+
+    #elevation-canvas {
+      width: 100%;
+      height: 76px;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+      background: #ffffff;
+      border-radius: 8px;
+      border: 1px solid var(--ice-tint);
+    }
+
+    .surface-bar {
+      display: flex;
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: var(--ice-tint);
+    }
+
+    .surface-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.73rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .days-preview-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.75rem;
+      color: var(--primary-main);
+      background: #ffffff;
+      border: 1px solid var(--ice-tint);
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+
+    .day-row {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .modal-footer {
+      padding: 12px 16px calc(env(safe-area-inset-bottom, 10px) + 10px);
+      background: #ffffff;
+      border-top: 1.5px solid var(--ice-tint);
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-start-nav {
+      flex: 1;
+      height: 46px;
+      border-radius: 13px;
+      border: 1.5px solid var(--menu-accent);
+      background: var(--primary-main);
+      color: #ffffff;
+      font-size: 0.96rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      touch-action: manipulation;
+    }
+
+    /* Map Markers */
+    .knooppunt-marker {
+      background: #ffffff;
+      border: 2.5px solid #2e7d32;
+      color: #1b5e20;
+      font-weight: 800;
+      font-size: 12px;
+      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 7px rgba(0, 0, 0, 0.28);
+    }
+
+    .poi-marker {
+      background: var(--ice-tint);
+      border: 2px solid var(--primary-main);
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    .wp-pin-badge {
+      background: var(--primary-main);
+      color: var(--ice-tint);
+      border: 2.5px solid var(--ice-tint);
+      border-radius: 50%;
+      width: 22px;
+      height: 22px;
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(38, 64, 110, 0.45);
+    }
+
+    .gps-puck {
+      width: 22px;
+      height: 22px;
+      background: var(--primary-main);
+      border: 3.5px solid var(--ice-tint);
+      border-radius: 50%;
+      box-shadow: 0 2px 8px rgba(38, 64, 110, 0.55);
+    }
+
+    .route-arrow {
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    #toast {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 10px) + 96px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 4000;
+      background: rgba(38, 64, 110, 0.95);
+      color: var(--ice-tint);
+      border: 1px solid var(--ice-tint);
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-size: 0.81rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      white-space: nowrap;
+    }
+
+    #toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toast"></div>
+
+  <!-- Top Navigation HUD -->
+  <div id="nav-banner">
+    <div id="nav-icon-box" title="Tik om instructie opnieuw te horen"></div>
+    <div id="nav-info" title="Tik om instructie opnieuw te horen">
+      <div id="nav-distance">Klaar</div>
+      <div id="nav-instruction">Tik op kaart of open Route plannen</div>
+      <div id="nav-current-street"></div>
+    </div>
+    <div class="hud-right-group">
+      <div id="weather-pill" role="button" tabindex="0" title="Tik voor uurlijkse weersvoorspelling (20 sec)">
+        <div id="weather-temp">--°</div>
+        <div id="weather-wind">-- km/u</div>
+      </div>
+      <button type="button" class="hud-icon-btn" id="btn-repeat-voice" title="Herhaal instructie & straatnaam">
+        <span id="ico-repeat"></span>
+      </button>
+      <button type="button" class="hud-icon-btn" id="btn-voice" title="Spraakbegeleiding aan/uit">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Hourly Weather Forecast Popover (auto-hides after 20s) -->
+  <div id="weather-forecast-card" aria-live="polite">
+    <div class="wf-header">
+      <span id="wf-title">Komende uren (huidige locatie)</span>
+      <span id="wf-countdown" style="font-size:0.73rem; opacity:0.85;">20s</span>
+    </div>
+    <div class="wf-grid" id="wf-grid"></div>
+  </div>
+
+  <!-- Map -->
+  <div id="map"></div>
+
+  <!-- Floating Right Map Controls -->
+  <div id="map-controls">
+    <button type="button" class="ctrl-btn active" id="btn-locate" title="Auto-zoom & volg GPS"></button>
+    <button type="button" class="ctrl-btn" id="btn-orientation" title="Kaartoriëntatie: Noord boven / Rijrichting volgen">
+      <span id="orientation-icon"></span>
+    </button>
+    <button type="button" class="ctrl-btn" id="btn-knooppunten" title="ANWB Fietsknooppunten"></button>
+    <button type="button" class="ctrl-btn" id="btn-layer" title="Kaartlaag (CARTO / CyclOSM / Topo)"></button>
+    <button type="button" class="ctrl-btn" id="btn-sim" title="Simuleer rit"></button>
+  </div>
+
+  <!-- Bottom Compact Bar -->
+  <div id="bottom-bar">
+    <div class="stats-grid">
+      <div>
+        <div><span class="stat-value" id="stat-dist">0.00</span><span class="stat-unit">km</span></div>
+        <div class="stat-label">Resterend</div>
+      </div>
+      <div>
+        <div><span class="stat-value" id="stat-eta">--:--</span></div>
+        <div class="stat-label">Aankomst</div>
+      </div>
+      <div>
+        <div><span class="stat-value" id="stat-elev">0</span><span class="stat-unit">m</span></div>
+        <div class="stat-label">Hoogte</div>
+      </div>
+      <div>
+        <div><span class="stat-value" id="stat-speed">0.0</span><span class="stat-unit">km/u</span></div>
+        <div class="stat-label">Snelheid</div>
+      </div>
+      <div>
+        <div><span class="stat-value" id="stat-time">00:00</span></div>
+        <div class="stat-label">Rijtijd</div>
+      </div>
+    </div>
+
+    <div class="bottom-actions">
+      <button type="button" class="action-btn" id="btn-undo" title="Ongedaan maken (Undo)" disabled></button>
+      <button type="button" class="action-btn" id="btn-redo" title="Opnieuw (Redo)" disabled></button>
+      <button type="button" class="action-btn primary" id="btn-open-planner"><span id="ico-planner"></span> Route plannen</button>
+      <button type="button" class="action-btn" id="btn-clear-all" title="Wis huidige route"><span id="ico-clear"></span> Wis</button>
+    </div>
+  </div>
+
+  <!-- Central Route Planning Popup Modal -->
+  <div id="planner-backdrop">
+    <div id="planner-modal">
+      <div class="modal-header">
+        <h2 style="display:flex; align-items:center; gap:8px;"><span id="ico-modal-title"></span> Route plannen & instellingen</h2>
+        <button type="button" class="modal-close" id="btn-close-planner"><span id="ico-modal-close"></span></button>
+      </div>
+
+      <div class="modal-body">
+        <!-- 1. Vervoer, Startpunt & Bestemming apart -->
+        <div class="section-card">
+          <div class="section-head">
+            <span class="section-title">1. Vervoer, Startpunt & Bestemming</span>
+            <button type="button" class="btn-wis-sec" id="wis-search"><span class="ico-wis"></span> Wis</button>
+          </div>
+          <div class="row-flex">
+            <select id="mode-select" class="ui-select">
+              <option value="ebike">E-bike (Bosch CX)</option>
+              <option value="bike">Fietsen (normaal)</option>
+              <option value="knooppunt">Fietsknooppunten</option>
+              <option value="foot">Wandelen</option>
+            </select>
+          </div>
+          <div class="row-flex">
+            <span class="field-tag">Start</span>
+            <input type="text" id="start-input" class="ui-input" placeholder="Startplaats of adres (leeg = GPS)" />
+            <button type="button" class="ui-btn" id="btn-use-gps" title="Gebruik huidige GPS locatie"><span id="ico-gps"></span> GPS</button>
+          </div>
+          <div class="row-flex">
+            <span class="field-tag">Naar</span>
+            <input type="text" id="dest-input" class="ui-input" placeholder="Bestemming plaats of adres..." />
+            <button type="button" class="ui-btn" id="btn-swap-points" title="Wissel start en bestemming"><span id="ico-swap"></span></button>
+          </div>
+        </div>
+
+        <!-- 2. Rondrit / Omweg Generator (optioneel) -->
+        <div class="section-card">
+          <div class="section-head">
+            <span class="section-title">2. Rondrit of omweg op afstand (optioneel)</span>
+            <button type="button" class="btn-wis-sec" id="wis-loop"><span class="ico-wis"></span> Wis</button>
+          </div>
+          <div class="row-flex">
+            <select id="loop-km" class="ui-select">
+              <option value="0">Geen vaste afstand (directe route)</option>
+              <option value="15">Rondje / rit 15 km</option>
+              <option value="25">Rondje / rit 25 km</option>
+              <option value="40">Rondje / rit 40 km</option>
+              <option value="60">Rondje / rit 60 km</option>
+              <option value="85">Rondje / rit 85 km</option>
+              <option value="105">Rondje / rit 105 km</option>
+            </select>
+            <select id="loop-dir" class="ui-select" style="max-width:125px;">
+              <option value="any">Richting: auto</option>
+              <option value="N">Noord</option>
+              <option value="E">Oost</option>
+              <option value="S">Zuid</option>
+              <option value="W">West</option>
+            </select>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.8rem; font-weight:700; color:var(--primary-main); cursor:pointer;">
+            <input type="checkbox" id="return-to-start" style="width:16px; height:16px; accent-color:#26406E;" />
+            Terugkeren naar beginpunt (heen en terug als rondrit)
+          </label>
+          <div style="font-size:0.73rem; color:var(--text-muted); line-height:1.3;">
+            Aanvinken om via een andere weg terug naar je startpunt te fietsen. Zonder bestemming keert een rondrit altijd terug naar het startpunt.
+          </div>
+        </div>
+
+        <!-- 3. Routepunten & Knooppuntvolgorde beheren -->
+        <div class="section-card">
+          <div class="section-head">
+            <span class="section-title">3. Routevolgorde & Knooppunten (<span id="wp-count">0</span>)</span>
+            <div style="display:flex; gap:5px;">
+              <button type="button" class="btn-wis-sec" id="btn-reverse-wps" title="Keer routevolgorde om">⇄ Omkeren</button>
+              <button type="button" class="btn-wis-sec" id="wis-waypoints"><span class="ico-wis"></span> Wis</button>
+            </div>
+          </div>
+          <div id="waypoint-list">
+            <div style="font-size:0.79rem; color:var(--text-muted);">Nog geen routepunten. Tik op een knooppunt, tik op de kaart of vul start & bestemming in.</div>
+          </div>
+        </div>
+
+        <!-- 4. Kaartlagen, LF/LAW & POI's -->
+        <div class="section-card">
+          <div class="section-head">
+            <span class="section-title">4. Langeafstandspaden (LF/LAW) & POI's</span>
+            <button type="button" class="btn-wis-sec" id="wis-layers"><span class="ico-wis"></span> Wis</button>
+          </div>
+          <div class="toggle-pills">
+            <button type="button" class="pill-btn" id="pill-knooppunt"><span id="ico-pill-kp"></span> Knooppunten</button>
+            <button type="button" class="pill-btn" id="pill-lf"><span id="ico-pill-lf"></span> LF-routes</button>
+            <button type="button" class="pill-btn" id="pill-law"><span id="ico-pill-law"></span> LAW / Streekpad</button>
+          </div>
+          <div class="toggle-pills">
+            <button type="button" class="pill-btn poi-toggle" data-poi="cafe"><span id="ico-pill-cafe"></span> Horeca / Terras</button>
+            <button type="button" class="pill-btn poi-toggle" data-poi="bench"><span id="ico-pill-bench"></span> Rustbank / Picknick</button>
+            <button type="button" class="pill-btn poi-toggle" data-poi="repair"><span id="ico-pill-repair"></span> Fietspomp / Reparatie</button>
+            <button type="button" class="pill-btn poi-toggle" data-poi="water"><span id="ico-pill-water"></span> Watertappunt</button>
+          </div>
+        </div>
+
+        <!-- 5. Hoogteprofiel & Ondergrond -->
+        <div class="section-card">
+          <div class="section-head">
+            <span class="section-title">5. Hoogteprofiel & Ondergrond</span>
+            <span id="profile-cursor-info" style="font-size:0.77rem; color:#26406E; font-weight:700;">-- m</span>
+          </div>
+          <canvas id="elevation-canvas" width="600" height="150"></canvas>
+          <div class="surface-bar">
+            <div id="surf-paved" style="width:86%; background:#26406E;"></div>
+            <div id="surf-unpaved" style="width:14%; background:#DAA24F;"></div>
+          </div>
+          <div class="surface-legend">
+            <span id="surf-paved-lbl">Verhard / Fietspad: 86%</span>
+            <span id="surf-unpaved-lbl">Onverhard / Gravel: 14%</span>
+          </div>
+        </div>
+
+        <!-- 6. GPX Import & Meerdaagse Export -->
+        <div class="section-card">
+          <div class="section-head">
+            <span class="section-title">6. GPX Import / Meerdaagse Export</span>
+            <button type="button" class="btn-wis-sec" id="wis-gpx"><span class="ico-wis"></span> Wis</button>
+          </div>
+          <div class="row-flex">
+            <select id="days-select" class="ui-select">
+              <option value="1">1 dag (hele GPX)</option>
+              <option value="2">Splits in 2 dagen</option>
+              <option value="3">Splits in 3 dagen</option>
+              <option value="4">Splits in 4 dagen</option>
+              <option value="5">Splits in 5 dagen</option>
+            </select>
+            <button type="button" class="ui-btn" id="btn-export-gpx"><span id="ico-export"></span> Exporteer</button>
+            <label class="ui-btn" for="gpx-input">
+              <span id="ico-import"></span> Importeer
+              <input type="file" id="gpx-input" accept=".gpx" style="display:none;" />
+            </label>
+          </div>
+          <div id="days-preview" class="days-preview-list" style="display:none;"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="ui-btn accent" id="btn-build-route" style="height:46px; flex:1; font-size:0.93rem;"><span id="ico-loop"></span> Route maken</button>
+        <button type="button" class="btn-start-nav" id="btn-start-nav" style="flex:1.25; font-size:0.93rem;"><span id="ico-start-nav"></span> Navigeren</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // --- Custom SVG Icon Set (#26406E & #DAA24F) ---
+    function getCustomIconSvg(name, size = 20, strokeColor = 'currentColor') {
+      const icons = {
+        'locate': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2.2" fill="${strokeColor}"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>`,
+        'north': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"></circle><path d="M12 2v5"></path><path d="M12 9l3.5 5H8.5L12 9z" fill="#DAA24F" stroke="none"></path></svg>`,
+        'heading': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 17-7-4.5L5 20l7-17z"></path></svg>`,
+        'knooppunt': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="17.5" r="3"></circle><circle cx="17.5" cy="6.5" r="3"></circle><circle cx="17.5" cy="17.5" r="2.2"></circle><path d="M8.8 15.2L15.2 8.8M9.5 17.5h5.8"></path></svg>`,
+        'layer': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z"></path><path d="M3 12l9 4.5 9-4.5"></path><path d="M3 17l9 4.5 9-4.5"></path></svg>`,
+        'sim': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M10 8.5l6 3.5-6 3.5v-7z" fill="${strokeColor}" stroke="none"></path></svg>`,
+        'undo': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>`,
+        'redo': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"></path><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"></path></svg>`,
+        'planner': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>`,
+        'clear': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>`,
+        'repeat': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>`,
+        'gps-pin': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.35-6-11a6 6 0 0 1 12 0c0 5.65-6 11-6 11z"></path><circle cx="12" cy="10" r="2.2"></circle></svg>`,
+        'swap': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4l-3 3M7 4l3 3"></path><path d="M17 20V4M17 20l-3-3M17 20l3-3"></path></svg>`,
+        'poi-cafe': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#26406E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h11v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9z"></path><path d="M15 10h2a2.5 2.5 0 0 1 0 5h-2"></path><path d="M7 4v2M11 4v2"></path></svg>`,
+        'poi-bench': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#26406E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18M5 12v7M19 12v7M6 8h12v4H6z"></path></svg>`,
+        'poi-repair': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#26406E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>`,
+        'poi-water': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#26406E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c-4.5 5.4-7 8.8-7 12a7 7 0 0 0 14 0c0-3.2-2.5-6.6-7-12z"></path></svg>`,
+        'loop': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="M7 22l-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg>`,
+        'lf': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17" r="3"></circle><circle cx="18.5" cy="17" r="3"></circle><path d="M5.5 17l3-7h4.5l2 7"></path><path d="M12 10l-1.5-3.5H8.5"></path></svg>`,
+        'law': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19l5-14 4 8 3-5 4 11H4z"></path></svg>`,
+        'export': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7 10l5 5 5-5"></path><path d="M4 20h16"></path></svg>`,
+        'import': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"></path><path d="M7 8l5-5 5 5"></path><path d="M4 20h16"></path></svg>`,
+        'play': `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l12 7-12 7V5z" fill="${strokeColor}" stroke="none"></path></svg>`
+      };
+      return icons[name] || '';
+    }
+
+    // --- Map & Tile Layers ---
+    const map = L.map('map', { zoomControl: false }).setView([52.0115, 4.7104], 14);
+
+    const tileLayers = [
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap contributors'
+      }),
+      L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© CyclOSM / OpenStreetMap'
+      }),
+      L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+        maxZoom: 17,
+        attribution: '© OpenTopoMap'
+      })
+    ];
+    let currentLayerIdx = 0;
+    tileLayers[0].addTo(map);
+
+    const lfOverlayLayer = L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      opacity: 0.78
+    });
+
+    const lawOverlayLayer = L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      opacity: 0.78
+    });
+
+    // --- State & History (Undo/Redo) ---
+    let waypoints = [];
+    let waypointMarkers = [];
+    let routeCoords = [];
+    let routeSteps = [];
+    let routeLayerGroup = L.layerGroup().addTo(map);
+    let routePolyline = null;
+    let passedPolyline = null;
+    let arrowMarkers = [];
+    let hoverMarker = null;
+    let userMarker = null;
+    let currentPos = { lat: 52.0115, lon: 4.7104 };
+    let prevPos = null;
+    let currentHeading = 0;
+    let mapOrientationMode = 'north'; // 'north' | 'heading'
+    let followGps = true;
+    let simInterval = null;
+    let simIndex = 0;
+    let movingSeconds = 0;
+    let currentRouteProgressIdx = 0;
+    let voiceEnabled = false;
+    let lastSpokenStepIdx = -1;
+    let lastSpokenCurrentStreet = '';
+    let lastTurnSpokenTime = 0;
+    let lastSpokenStreetTime = 0;
+    let lastOffRouteAlertTime = 0;
+    let isCurrentlyOffRoute = false;
+    let latestInstructionSpeech = 'Geen actieve route';
+    let currentDetectedStreet = '';
+
+    let historyStack = [];
+    let redoStack = [];
+
+    const STORAGE_KEY = 'fiets_nav_offline_route_v4';
+    const STREET_CACHE_KEY = 'fiets_nav_street_cache_v1';
+    let streetCache = {};
+    try {
+      streetCache = JSON.parse(localStorage.getItem(STREET_CACHE_KEY) || '{}');
+    } catch (e) {
+      streetCache = {};
+    }
+
+    function persistStreetCache() {
+      try {
+        const keys = Object.keys(streetCache);
+        if (keys.length > 500) {
+          for (let i = 0; i < 100; i++) delete streetCache[keys[i]];
+        }
+        localStorage.setItem(STREET_CACHE_KEY, JSON.stringify(streetCache));
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    function applyMapRotation() {
+      const mapEl = document.getElementById('map');
+      const rot = mapOrientationMode === 'heading' ? -currentHeading : 0;
+      document.documentElement.style.setProperty('--counter-rot', `${-rot}deg`);
+      if (mapOrientationMode === 'heading') {
+        mapEl.style.transform = `scale(1.42) rotate(${rot}deg)`;
+      } else {
+        mapEl.style.transform = 'none';
+      }
+      setTimeout(() => map.invalidateSize({ animate: false }), 10);
+    }
+
+    function saveHistorySnapshot() {
+      historyStack.push(JSON.stringify(waypoints));
+      if (historyStack.length > 30) historyStack.shift();
+      redoStack = [];
+      updateUndoRedoButtons();
+    }
+
+    function updateUndoRedoButtons() {
+      document.getElementById('btn-undo').disabled = historyStack.length === 0;
+      document.getElementById('btn-redo').disabled = redoStack.length === 0;
+    }
+
+    // --- Offline Route Persistence ---
+    function saveRouteOffline() {
+      try {
+        const payload = {
+          waypoints,
+          routeCoords,
+          routeSteps,
+          mode: document.getElementById('mode-select').value,
+          savedAt: new Date().toISOString()
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        showToast('Route offline opgeslagen');
+      } catch (e) {
+        showToast('Kon route niet lokaal opslaan');
+      }
+    }
+
+    function restoreOfflineRoute() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (data.mode) document.getElementById('mode-select').value = data.mode;
+        if (Array.isArray(data.waypoints) && data.waypoints.length) {
+          waypoints = data.waypoints;
+          rebuildWaypointMarkers();
+          renderWaypointList();
+        }
+        if (Array.isArray(data.routeCoords) && data.routeCoords.length >= 2) {
+          routeCoords = data.routeCoords;
+          routeSteps = data.routeSteps || extractCleanTurnsFromGpx(routeCoords);
+          currentRouteProgressIdx = 0;
+          drawRouteOnMap();
+          drawElevationProfile();
+          updateDaysPreview();
+          updateSurfaceEstimate(document.getElementById('mode-select').value);
+          updateNavigation(currentPos.lat, currentPos.lon);
+          showToast('Opgeslagen offline route hersteld');
+        }
+      } catch (e) {}
+    }
+
+    // --- Navigation SVG Icons ---
+    function renderNavIcon(type) {
+      const box = document.getElementById('nav-icon-box');
+      const paths = {
+        'straight': '<path d="M32 54V12M18 26l14-14 14 14" />',
+        'left': '<path d="M46 54V26a6 6 0 0 0-6-6H16M28 8L14 20l14 12" />',
+        'right': '<path d="M18 54V26a6 6 0 0 1 6-6h24M36 8l14 12-14 12" />',
+        'sharp-left': '<path d="M44 54V22L18 42M16 26l2 16 16-2" />',
+        'sharp-right': '<path d="M20 54V22l26 20M48 26l-2 16-16-2" />',
+        'uturn': '<path d="M42 54V24a10 10 0 0 0-20 0v22M12 36l10 10 10-10" />',
+        'arrive': '<circle cx="32" cy="24" r="8" /><path d="M32 32v22M22 54h20" />',
+        'offroute': '<path d="M32 10L54 50H10L32 10z" /><path d="M32 25v12M32 43h.01" />'
+      };
+      box.innerHTML = '<svg width="52" height="52" viewBox="0 0 64 64" fill="none" stroke="#DAA24F" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round">' + (paths[type] || paths['straight']) + '</svg>';
+    }
+    renderNavIcon('straight');
+
+    function speakDutch(text, force = false) {
+      if ((!voiceEnabled && !force) || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'nl-NL';
+        utter.rate = 1.02;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    function formatStreetPreposition(streetName) {
+      const lower = streetName.toLowerCase();
+      if (lower.includes('fietspad') || lower.includes('pad') || lower.includes('jaagpad')) {
+        return `het ${streetName}`;
+      }
+      return `de ${streetName}`;
+    }
+
+    function repeatCurrentAnnouncement() {
+      const msg = latestInstructionSpeech || 'Geen actieve route';
+      showToast(msg);
+      speakDutch(msg, true);
+    }
+
+    // --- Geometry Helpers ---
+    function getDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function getBearing(lat1, lon1, lat2, lon2) {
+      const toRad = d => d * Math.PI / 180;
+      const toDeg = r => r * 180 / Math.PI;
+      const dLon = toRad(lon2 - lon1);
+      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function formatDistance(m) {
+      if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)} m`;
+      return `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+    }
+
+    function findNearestRouteIndex(lat, lon, minIndex = 0, maxIndex = routeCoords.length - 1) {
+      let bestIdx = minIndex;
+      let bestDist = Infinity;
+      for (let i = minIndex; i <= maxIndex; i++) {
+        const d = getDistanceMeters(lat, lon, routeCoords[i].lat, routeCoords[i].lon);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+
+    // --- Weather (Open-Meteo Current + Hourly Forecast) ---
+    let latestHourlyWeather = null;
+    let weatherHideTimeout = null;
+    let weatherCountdownInterval = null;
+
+    function weatherCodeToIconSvg(code) {
+      const c = Number(code);
+      if (c === 0) {
+        return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#DAA24F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>`;
+      }
+      if (c >= 1 && c <= 3) {
+        return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#DAA24F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>`;
+      }
+      if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) {
+        return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#DAA24F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 16H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path><path d="M10 19l-1 3M14 19l-1 3"></path></svg>`;
+      }
+      return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#DAA24F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>`;
+    }
+
+    async function updateWeather(lat, lon) {
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&hourly=temperature_2m,precipitation_probability,windspeed_10m,weathercode&timezone=auto&forecast_days=2`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.current_weather) {
+          document.getElementById('weather-temp').textContent = `${Math.round(data.current_weather.temperature)}°C`;
+          document.getElementById('weather-wind').textContent = `${Math.round(data.current_weather.windspeed)} km/u`;
+        }
+        if (data.hourly && Array.isArray(data.hourly.time)) {
+          latestHourlyWeather = data.hourly;
+        }
+      } catch (e) {}
+    }
+    updateWeather(currentPos.lat, currentPos.lon);
+
+    function hideWeatherForecast() {
+      const card = document.getElementById('weather-forecast-card');
+      const pill = document.getElementById('weather-pill');
+      if (card) card.classList.remove('visible');
+      if (pill) pill.classList.remove('active');
+      clearTimeout(weatherHideTimeout);
+      clearInterval(weatherCountdownInterval);
+    }
+
+    async function showWeatherForecast20s() {
+      const card = document.getElementById('weather-forecast-card');
+      const pill = document.getElementById('weather-pill');
+      const grid = document.getElementById('wf-grid');
+      const countdownEl = document.getElementById('wf-countdown');
+      if (!card || !grid) return;
+
+      if (card.classList.contains('visible')) {
+        hideWeatherForecast();
+        return;
+      }
+
+      await updateWeather(currentPos.lat, currentPos.lon);
+
+      if (!latestHourlyWeather || !Array.isArray(latestHourlyWeather.time)) {
+        showToast('Geen uurlijkse weersdata beschikbaar');
+        return;
+      }
+
+      const nowMs = Date.now();
+      let startIdx = 0;
+      for (let i = 0; i < latestHourlyWeather.time.length; i++) {
+        const tMs = Date.parse(latestHourlyWeather.time[i]);
+        if (Number.isFinite(tMs) && tMs >= nowMs - 1800000) {
+          startIdx = i;
+          break;
+        }
+      }
+
+      const slots = [];
+      for (let offset = 0; offset < 6; offset++) {
+        const idx = startIdx + offset;
+        if (idx >= latestHourlyWeather.time.length) break;
+        const iso = latestHourlyWeather.time[idx];
+        const hourStr = iso.slice(11, 16);
+        const temp = Math.round(latestHourlyWeather.temperature_2m[idx]);
+        const rainProb = latestHourlyWeather.precipitation_probability ? Math.round(latestHourlyWeather.precipitation_probability[idx] || 0) : 0;
+        const wind = latestHourlyWeather.windspeed_10m ? Math.round(latestHourlyWeather.windspeed_10m[idx] || 0) : 0;
+        const wCode = latestHourlyWeather.weathercode ? latestHourlyWeather.weathercode[idx] : 1;
+
+        slots.push(`
+          <div class="wf-slot">
+            <div class="wf-hour">${hourStr}</div>
+            ${weatherCodeToIconSvg(wCode)}
+            <div class="wf-temp">${temp}°</div>
+            <div class="wf-meta">${rainProb}% • ${wind} km/u</div>
+          </div>
+        `);
+      }
+
+      grid.innerHTML = slots.join('');
+      pill.classList.add('active');
+      card.classList.add('visible');
+
+      let secsLeft = 20;
+      countdownEl.textContent = `${secsLeft}s`;
+      clearTimeout(weatherHideTimeout);
+      clearInterval(weatherCountdownInterval);
+
+      weatherCountdownInterval = setInterval(() => {
+        secsLeft--;
+        if (secsLeft <= 0) {
+          hideWeatherForecast();
+        } else {
+          countdownEl.textContent = `${secsLeft}s`;
+        }
+      }, 1000);
+
+      weatherHideTimeout = setTimeout(() => {
+        hideWeatherForecast();
+      }, 20000);
+    }
+
+    document.getElementById('weather-pill').addEventListener('click', (e) => {
+      e.stopPropagation();
+      showWeatherForecast20s();
+    });
+    document.getElementById('weather-forecast-card').addEventListener('click', hideWeatherForecast);
+
+    // --- Knooppunten, LF/LAW & POI Overlays ---
+    let knooppuntenLayer = L.layerGroup();
+    let poiLayer = L.layerGroup().addTo(map);
+    let knooppuntenActive = false;
+    let lfActive = false;
+    let lawActive = false;
+    let activePois = new Set();
+
+    function syncOverlayButtons() {
+      document.getElementById('btn-knooppunten').classList.toggle('active', knooppuntenActive);
+      document.getElementById('pill-knooppunt').classList.toggle('active', knooppuntenActive);
+      document.getElementById('pill-lf').classList.toggle('active', lfActive);
+      document.getElementById('pill-law').classList.toggle('active', lawActive);
+      document.querySelectorAll('.poi-toggle').forEach(btn => {
+        btn.classList.toggle('active', activePois.has(btn.dataset.poi));
+      });
+    }
+
+    async function toggleKnooppunten() {
+      knooppuntenActive = !knooppuntenActive;
+      syncOverlayButtons();
+      if (knooppuntenActive) {
+        if (!lfActive) lfOverlayLayer.addTo(map);
+        knooppuntenLayer.addTo(map);
+        await loadVisibleKnooppunten();
+      } else {
+        if (!lfActive) map.removeLayer(lfOverlayLayer);
+        map.removeLayer(knooppuntenLayer);
+      }
+    }
+
+    function toggleLf() {
+      lfActive = !lfActive;
+      syncOverlayButtons();
+      if (lfActive || knooppuntenActive) lfOverlayLayer.addTo(map);
+      else map.removeLayer(lfOverlayLayer);
+    }
+
+    function toggleLaw() {
+      lawActive = !lawActive;
+      syncOverlayButtons();
+      if (lawActive) lawOverlayLayer.addTo(map);
+      else map.removeLayer(lawOverlayLayer);
+    }
+
+    async function loadVisibleKnooppunten() {
+      if (map.getZoom() < 12) return;
+      const b = map.getBounds();
+      const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
+      const query = `[out:json][timeout:6];node["rcn_ref"](${bbox});out body;`;
+      try {
+        const res = await fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query));
+        const data = await res.json();
+        knooppuntenLayer.clearLayers();
+        for (const el of data.elements) {
+          const ref = el.tags?.rcn_ref;
+          if (!ref) continue;
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="knooppunt-marker">${ref}</div>`,
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
+          });
+          const marker = L.marker([el.lat, el.lon], { icon });
+          marker.on('click', async (ev) => {
+            L.DomEvent.stopPropagation(ev);
+            await addWaypoint(el.lat, el.lon, `Knooppunt ${ref}`);
+            showToast(`Knooppunt ${ref} toegevoegd (#${waypoints.length})`);
+          });
+          knooppuntenLayer.addLayer(marker);
+        }
+      } catch (e) {}
+    }
+
+    async function loadVisiblePois() {
+      poiLayer.clearLayers();
+      if (activePois.size === 0 || map.getZoom() < 12) return;
+      const b = map.getBounds();
+      const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
+      const filters = [];
+
+      if (activePois.has('cafe')) filters.push(`node["amenity"~"cafe|restaurant|pub"](${bbox});`);
+      if (activePois.has('bench')) filters.push(`node["amenity"="bench"](${bbox});node["tourism"="picnic_site"](${bbox});`);
+      if (activePois.has('repair')) filters.push(`node["amenity"="bicycle_repair_station"](${bbox});node["shop"="bicycle"](${bbox});`);
+      if (activePois.has('water')) filters.push(`node["amenity"="drinking_water"](${bbox});`);
+
+      const query = `[out:json][timeout:6];(${filters.join('')});out body 60;`;
+      try {
+        const res = await fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query));
+        const data = await res.json();
+        for (const el of data.elements) {
+          const t = el.tags || {};
+          let iconKey = 'gps-pin';
+          if (t.amenity === 'drinking_water') iconKey = 'poi-water';
+          else if (t.amenity === 'bicycle_repair_station' || t.shop === 'bicycle') iconKey = 'poi-repair';
+          else if (t.amenity === 'bench' || t.tourism === 'picnic_site') iconKey = 'poi-bench';
+          else if (t.amenity === 'cafe' || t.amenity === 'restaurant' || t.amenity === 'pub') iconKey = 'poi-cafe';
+
+          const name = t.name || 'POI';
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="poi-marker">${getCustomIconSvg(iconKey, 15, '#26406E')}</div>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          });
+          const m = L.marker([el.lat, el.lon], { icon }).bindPopup(`<b>${name}</b><br><button onclick="window._addPoiWp(${el.lat},${el.lon},'${name.replace(/'/g, '')}')">+ Toevoegen aan route</button>`);
+          poiLayer.addLayer(m);
+        }
+      } catch (e) {}
+    }
+
+    window._addPoiWp = async (lat, lon, label) => {
+      map.closePopup();
+      await addWaypoint(lat, lon, label);
+    };
+
+    map.on('moveend', () => {
+      if (knooppuntenActive) loadVisibleKnooppunten();
+      if (activePois.size > 0) loadVisiblePois();
+    });
+
+    // --- Waypoints & Route Management ---
+    function rebuildWaypointMarkers() {
+      waypointMarkers.forEach(m => map.removeLayer(m));
+      waypointMarkers = [];
+      waypoints.forEach((wp, idx) => {
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="wp-pin-badge">${idx + 1}</div>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        });
+        const m = L.marker([wp.lat, wp.lon], { icon, draggable: true }).addTo(map);
+        m.on('dragend', async (ev) => {
+          const pos = ev.target.getLatLng();
+          saveHistorySnapshot();
+          waypoints[idx].lat = pos.lat;
+          waypoints[idx].lon = pos.lng;
+          renderWaypointList();
+          if (waypoints.length >= 2) await calculateRoute();
+        });
+        waypointMarkers.push(m);
+      });
+    }
+
+    function renderWaypointList() {
+      const list = document.getElementById('waypoint-list');
+      document.getElementById('wp-count').textContent = waypoints.length;
+      if (!waypoints.length) {
+        list.innerHTML = '<div style="font-size:0.79rem; color:var(--text-muted);">Nog geen routepunten. Tik op een knooppunt, tik op de kaart of vul start & bestemming in.</div>';
+        return;
+      }
+      list.innerHTML = waypoints.map((wp, idx) => {
+        const role = idx === 0 ? 'Start' : (idx === waypoints.length - 1 ? 'Eind' : 'Via');
+        const text = wp.label ? `${role}: ${wp.label}` : `${role} (${wp.lat.toFixed(4)}, ${wp.lon.toFixed(4)})`;
+        return `<div class="wp-item">
+          <div class="wp-item-left">
+            <span class="wp-badge">${idx + 1}</span>
+            <span class="wp-text">${text}</span>
+          </div>
+          <div class="wp-actions">
+            ${idx > 0 ? `<button type="button" class="wp-mini-btn wp-up" data-idx="${idx}" title="Omhoog">↑</button>` : ''}
+            ${idx < waypoints.length - 1 ? `<button type="button" class="wp-mini-btn wp-down" data-idx="${idx}" title="Omlaag">↓</button>` : ''}
+            <button type="button" class="wp-mini-btn wp-del" data-idx="${idx}" title="Verwijder">${getCustomIconSvg('clear', 12, '#26406E')}</button>
+          </div>
+        </div>`;
+      }).join('');
+
+      if (waypoints[0]?.label) document.getElementById('start-input').value = waypoints[0].label;
+      if (waypoints.length > 1 && waypoints[waypoints.length - 1]?.label) {
+        document.getElementById('dest-input').value = waypoints[waypoints.length - 1].label;
+      }
+
+      list.querySelectorAll('.wp-up').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idx = parseInt(btn.dataset.idx, 10);
+          if (idx <= 0) return;
+          saveHistorySnapshot();
+          [waypoints[idx - 1], waypoints[idx]] = [waypoints[idx], waypoints[idx - 1]];
+          rebuildWaypointMarkers();
+          renderWaypointList();
+          if (waypoints.length >= 2) await calculateRoute();
+        });
+      });
+
+      list.querySelectorAll('.wp-down').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idx = parseInt(btn.dataset.idx, 10);
+          if (idx >= waypoints.length - 1) return;
+          saveHistorySnapshot();
+          [waypoints[idx + 1], waypoints[idx]] = [waypoints[idx], waypoints[idx + 1]];
+          rebuildWaypointMarkers();
+          renderWaypointList();
+          if (waypoints.length >= 2) await calculateRoute();
+        });
+      });
+
+      list.querySelectorAll('.wp-del').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idx = parseInt(btn.dataset.idx, 10);
+          saveHistorySnapshot();
+          waypoints.splice(idx, 1);
+          rebuildWaypointMarkers();
+          renderWaypointList();
+          if (waypoints.length >= 2) await calculateRoute();
+          else clearCalculatedRouteOnly();
+        });
+      });
+    }
+
+    async function addWaypoint(lat, lon, label = '') {
+      saveHistorySnapshot();
+      if (waypoints.length === 0 && currentPos && getDistanceMeters(currentPos.lat, currentPos.lon, lat, lon) > 30) {
+        waypoints.push({ lat: currentPos.lat, lon: currentPos.lon, label: 'Huidige GPS-locatie' });
+      }
+      waypoints.push({ lat, lon, label });
+      rebuildWaypointMarkers();
+      renderWaypointList();
+
+      if (waypoints.length >= 2) {
+        await calculateRoute();
+      } else {
+        showToast('Startpunt geplaatst. Kies je bestemming.');
+      }
+    }
+
+    map.on('click', async (e) => {
+      await addWaypoint(e.latlng.lat, e.latlng.lng);
+    });
+
+    function clearCalculatedRouteOnly() {
+      routeCoords = [];
+      routeSteps = [];
+      syncNavigatingBodyState();
+      currentRouteProgressIdx = 0;
+      isCurrentlyOffRoute = false;
+      document.getElementById('nav-banner').classList.remove('off-route');
+      routeLayerGroup.clearLayers();
+      routePolyline = null;
+      passedPolyline = null;
+      arrowMarkers = [];
+      if (hoverMarker) { map.removeLayer(hoverMarker); hoverMarker = null; }
+      document.getElementById('nav-distance').textContent = 'Klaar';
+      document.getElementById('nav-instruction').textContent = 'Tik op kaart of open Route plannen';
+      const stEl = document.getElementById('nav-current-street');
+      if (stEl) { stEl.textContent = ''; stEl.classList.remove('visible'); }
+      document.getElementById('stat-dist').textContent = '0.00';
+      document.getElementById('stat-eta').textContent = '--:--';
+      document.getElementById('stat-elev').textContent = '0';
+      document.getElementById('days-preview').style.display = 'none';
+      renderNavIcon('straight');
+    }
+
+    // --- Geocode Helper (Nominatim) ---
+    async function geocodeAddress(query) {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=nl,be,de&q=${encodeURIComponent(query)}`);
+      const results = await res.json();
+      if (results && results.length) {
+        const item = results[0];
+        return {
+          lat: parseFloat(item.lat),
+          lon: parseFloat(item.lon),
+          label: item.display_name.split(',')[0]
+        };
+      }
+      return null;
+    }
+
+    // --- Routing (BRouter + OSRM) ---
+    function xhrGetJson(url, timeoutMs = 12000) {
+      return new Promise((resolve, reject) => {
+        try {
+          const xhr = new XMLHttpRequest();
+          xhr.open('GET', url, true);
+          xhr.timeout = timeoutMs;
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              try {
+                resolve(JSON.parse(xhr.responseText));
+              } catch (parseErr) {
+                reject(new Error('JSON parse fout'));
+              }
+            } else {
+              reject(new Error('HTTP ' + xhr.status));
+            }
+          };
+          xhr.onerror = () => reject(new Error('Netwerk/CORS fout'));
+          xhr.ontimeout = () => reject(new Error('Timeout'));
+          xhr.send();
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    async function fetchJsonAny(url, timeoutMs = 12000) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        const res = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return await res.json();
+      } catch (fetchErr) {
+        return await xhrGetJson(url, timeoutMs);
+      }
+    }
+
+    function mapBrouterVoiceCommand(cmd) {
+      // BRouter turnInstructionMode=2 codes:
+      // 1=continue, 2=turn slight left, 3=turn left, 4=turn sharp left,
+      // 5=turn slight right, 6=turn right, 7=turn sharp right, 8=keep left, 9=keep right,
+      // 10=u-turn, 11=u-turn right, 12=exit roundabout, 13..=roundabout exits
+      const c = Number(cmd);
+      if (c === 3 || c === 8) return { type: 'left', baseText: 'Linksaf' };
+      if (c === 2) return { type: 'left', baseText: 'Flauw linksaf' };
+      if (c === 4) return { type: 'sharp-left', baseText: 'Scherp linksaf' };
+      if (c === 6 || c === 9) return { type: 'right', baseText: 'Rechtsaf' };
+      if (c === 5) return { type: 'right', baseText: 'Flauw rechtsaf' };
+      if (c === 7) return { type: 'sharp-right', baseText: 'Scherp rechtsaf' };
+      if (c === 10 || c === 11) return { type: 'uturn', baseText: 'Omkeren' };
+      if (c >= 12 && c <= 20) return { type: 'right', baseText: 'Rotonde oprijden' };
+      return null;
+    }
+
+    function extractStreetFromBrouterMessage(msg) {
+      if (!msg || typeof msg !== 'string') return '';
+      // BRouter messages often contain street/way tags or names at the end, e.g. "left;Kerkstraat" or "TL;name=Kerkstraat"
+      const nameMatch = msg.match(/(?:^|[;\s])name=([^;]+)/i);
+      if (nameMatch && nameMatch[1]) return nameMatch[1].trim();
+      const parts = msg.split(';').map(s => s.trim()).filter(Boolean);
+      const last = parts[parts.length - 1] || '';
+      if (last && !/^(C|TL|TSLL|TSHL|TR|TSLR|TSHR|KL|KR|TU|TRU|RNDB|OFFR|END|[0-9.-]+)$/i.test(last) && !last.includes('=')) {
+        return last;
+      }
+      return '';
+    }
+
+    async function fetchFromBrouter(wps, mode) {
+      const lonlats = wps.map(w => `${Number(w.lon).toFixed(6)},${Number(w.lat).toFixed(6)}`).join('|');
+      const profile = mode === 'foot' ? 'hiking' : (mode === 'ebike' ? 'fastbike-lowtraffic' : 'trekking');
+      const url = `https://brouter.de/brouter?lonlats=${lonlats}&profile=${profile}&alternativeidx=0&turnInstructionMode=2&format=geojson`;
+      const gj = await fetchJsonAny(url, 14000);
+      const feat = gj && gj.features && gj.features[0];
+      if (!feat || !feat.geometry || !Array.isArray(feat.geometry.coordinates) || feat.geometry.coordinates.length < 2) {
+        throw new Error('BRouter geen geometrie');
+      }
+      const coords = feat.geometry.coordinates.map(c => ({
+        lat: c[1],
+        lon: c[0],
+        ele: Number.isFinite(c[2]) ? c[2] : 0,
+        street: ''
+      }));
+
+      const destLabel = wps[wps.length - 1]?.label || 'Bestemming';
+      const rawHints = feat.properties && Array.isArray(feat.properties['voicehints']) ? feat.properties['voicehints'] : [];
+      const steps = [];
+
+      if (rawHints.length > 0) {
+        for (const hint of rawHints) {
+          // BRouter voicehints format: [coordIndex, commandCode, exitNumber, distanceToNext, geometryIndex/message...]
+          const ptIdx = Number(hint[0]);
+          const cmdCode = Number(hint[1]);
+          const mapped = mapBrouterVoiceCommand(cmdCode);
+          if (!mapped || !Number.isFinite(ptIdx) || ptIdx <= 0 || ptIdx >= coords.length - 1) continue;
+
+          // Compute exact local turn angle at ptIdx as sanity check so left/right never flips
+          const prevIdx = Math.max(0, ptIdx - 2);
+          const nextIdx = Math.min(coords.length - 1, ptIdx + 2);
+          const bIn = getBearing(coords[prevIdx].lat, coords[prevIdx].lon, coords[ptIdx].lat, coords[ptIdx].lon);
+          const bOut = getBearing(coords[ptIdx].lat, coords[ptIdx].lon, coords[nextIdx].lat, coords[nextIdx].lon);
+          const signedAngle = ((bOut - bIn + 540) % 360) - 180;
+
+          let finalType = mapped.type;
+          let finalBase = mapped.baseText;
+          if (Math.abs(signedAngle) >= 30 && Math.abs(signedAngle) <= 165 && !mapped.baseText.startsWith('Rotonde')) {
+            if (signedAngle < -120) { finalType = 'sharp-left'; finalBase = 'Scherp linksaf'; }
+            else if (signedAngle < -30) { finalType = 'left'; finalBase = 'Linksaf'; }
+            else if (signedAngle > 120) { finalType = 'sharp-right'; finalBase = 'Scherp rechtsaf'; }
+            else if (signedAngle > 30) { finalType = 'right'; finalBase = 'Rechtsaf'; }
+          }
+
+          const streetName = extractStreetFromBrouterMessage(String(hint[4] || hint[3] || ''));
+          const label = streetName ? `${finalBase} (${streetName})` : finalBase;
+          steps.push({
+            routeIdx: ptIdx,
+            coordLat: coords[ptIdx].lat,
+            coordLon: coords[ptIdx].lon,
+            type: finalType,
+            label,
+            baseText: finalBase,
+            streetName
+          });
+        }
+      }
+
+      if (steps.length === 0) {
+        return { coords, steps: extractCleanTurnsFromGpx(coords, destLabel) };
+      }
+
+      steps.push({
+        routeIdx: coords.length - 1,
+        coordLat: coords[coords.length - 1].lat,
+        coordLon: coords[coords.length - 1].lon,
+        type: 'arrive',
+        label: destLabel,
+        baseText: 'Bestemming bereikt',
+        streetName: ''
+      });
+      return { coords, steps };
+    }
+
+    async function fetchFromOsrm(wps, mode) {
+      const profile = mode === 'foot' ? 'foot' : 'bike';
+      const coordStr = wps.map(w => `${Number(w.lon).toFixed(6)},${Number(w.lat).toFixed(6)}`).join(';');
+      const urls = [
+        `https://routing.openstreetmap.de/routed-${profile}/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true`,
+        `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true`,
+        `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true`
+      ];
+
+      let data = null;
+      let lastErr = 'OSRM niet bereikbaar';
+      for (const candidateUrl of urls) {
+        try {
+          const json = await fetchJsonAny(candidateUrl, 12000);
+          if (json && json.routes && json.routes.length && json.routes[0].geometry && Array.isArray(json.routes[0].geometry.coordinates) && json.routes[0].geometry.coordinates.length > 2) {
+            data = json;
+            break;
+          }
+        } catch (err) {
+          lastErr = err && err.message ? err.message : lastErr;
+        }
+      }
+      if (!data) throw new Error(lastErr);
+
+      const route = data.routes[0];
+      const coords = route.geometry.coordinates.map(c => ({ lat: c[1], lon: c[0], ele: 0, street: '' }));
+      const steps = [];
+      let searchStartIdx = 0;
+      const destLabel = wps[wps.length - 1]?.label || 'Bestemming';
+
+      for (let legIdx = 0; legIdx < route.legs.length; legIdx++) {
+        const leg = route.legs[legIdx];
+        for (let stepIdx = 0; stepIdx < leg.steps.length; stepIdx++) {
+          const step = leg.steps[stepIdx];
+          const stepStreetName = (step.name && step.name.trim().length > 1) ? step.name.trim() : '';
+          if (stepStreetName && step.geometry && Array.isArray(step.geometry.coordinates)) {
+            const sStart = findNearestRouteIndex(
+              step.geometry.coordinates[0][1], step.geometry.coordinates[0][0], 0, coords.length - 1
+            );
+            const lastPt = step.geometry.coordinates[step.geometry.coordinates.length - 1];
+            const sEnd = findNearestRouteIndex(lastPt[1], lastPt[0], sStart, coords.length - 1);
+            for (let k = sStart; k <= sEnd; k++) {
+              if (!coords[k].street) coords[k].street = stepStreetName;
+            }
+          }
+          const m = step.maneuver;
+          const mod = m.modifier || '';
+
+          if (m.type === 'depart') continue;
+          if (m.type === 'arrive' && legIdx < route.legs.length - 1) continue;
+
+          if (m.type === 'arrive') {
+            steps.push({
+              routeIdx: coords.length - 1,
+              type: 'arrive',
+              label: destLabel,
+              baseText: 'Bestemming bereikt',
+              streetName: ''
+            });
+            continue;
+          }
+
+          if (m.type === 'new name' || m.type === 'notification') continue;
+          if (mod === 'straight' || mod === 'slight left' || mod === 'slight right') continue;
+
+          let turnType = null;
+          let baseText = '';
+
+          if (m.type === 'roundabout' || m.type === 'rotary' || m.type === 'exit roundabout' || m.type === 'exit rotary') {
+            if (m.type === 'exit roundabout' || m.type === 'exit rotary') continue;
+            const angle = ((m.bearing_after - m.bearing_before) + 540) % 360 - 180;
+            if (angle < -35) { turnType = 'left'; baseText = 'Linksaf'; }
+            else if (angle > 35) { turnType = 'right'; baseText = 'Rechtsaf'; }
+            else continue;
+          } else {
+            if (mod === 'sharp left') { turnType = 'sharp-left'; baseText = 'Scherp linksaf'; }
+            else if (mod === 'left') { turnType = 'left'; baseText = 'Linksaf'; }
+            else if (mod === 'sharp right') { turnType = 'sharp-right'; baseText = 'Scherp rechtsaf'; }
+            else if (mod === 'right') { turnType = 'right'; baseText = 'Rechtsaf'; }
+            else if (mod === 'uturn') { turnType = 'uturn'; baseText = 'Omkeren'; }
+            else continue;
+          }
+
+          const matchedIdx = findNearestRouteIndex(
+            m.location[1], m.location[0], searchStartIdx, coords.length - 1
+          );
+          searchStartIdx = matchedIdx;
+
+          const prevStep = steps[steps.length - 1];
+          if (prevStep && (matchedIdx - prevStep.routeIdx) > 0) {
+            const distBetween = getDistanceMeters(
+              coords[prevStep.routeIdx].lat, coords[prevStep.routeIdx].lon,
+              coords[matchedIdx].lat, coords[matchedIdx].lon
+            );
+            if (distBetween < 40) continue;
+          }
+
+          const cleanName = (step.name && step.name.trim().length > 1) ? step.name.trim() : '';
+          const label = cleanName ? `${baseText} (${cleanName})` : baseText;
+
+          steps.push({
+            routeIdx: matchedIdx,
+            coordLat: coords[matchedIdx].lat,
+            coordLon: coords[matchedIdx].lon,
+            type: turnType,
+            label,
+            baseText,
+            streetName: cleanName
+          });
+        }
+      }
+      return { coords, steps };
+    }
+
+    // Remove overlapping/backtracking segments, self-intersections, and out-and-back spurs in loop routes
+    function pruneDeadEndSpurs(coords) {
+      if (!Array.isArray(coords) || coords.length < 10) return coords;
+      let pts = coords.slice();
+      let changed = true;
+      let passes = 0;
+
+      while (changed && passes < 8) {
+        changed = false;
+        passes++;
+
+        // 1. Out-and-back spurs / return-to-same-spot loops
+        const cum = [0];
+        for (let i = 1; i < pts.length; i++) {
+          cum.push(cum[i - 1] + getDistanceMeters(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon));
+        }
+
+        for (let i = 1; i < pts.length - 4; i++) {
+          for (let j = i + 3; j < pts.length - 1; j++) {
+            const spurLen = cum[j] - cum[i];
+            if (spurLen > 12000) break;
+            if (spurLen < 45) continue;
+            const gap = getDistanceMeters(pts[i].lat, pts[i].lon, pts[j].lat, pts[j].lon);
+            if (gap <= 45) {
+              pts.splice(i + 1, j - i);
+              changed = true;
+              break;
+            }
+          }
+          if (changed) break;
+        }
+        if (changed) continue;
+
+        // 2. Parallel backtracking / double-backed corridor (route goes along a road, turns around, comes back along same corridor, then branches off)
+        for (let i = 2; i < pts.length - 8; i++) {
+          for (let j = i + 6; j < pts.length - 2; j++) {
+            const dIJ = getDistanceMeters(pts[i].lat, pts[i].lon, pts[j].lat, pts[j].lon);
+            if (dIJ > 40) continue;
+            const mid1 = Math.floor((i + j) / 2);
+            const reach = getDistanceMeters(pts[i].lat, pts[i].lon, pts[mid1].lat, pts[mid1].lon);
+            if (reach < 120) continue;
+
+            // Check if segments [i..mid1] and [mid1..j] run nearly parallel in opposite directions
+            let nearPairs = 0;
+            let totalPairs = 0;
+            const step = Math.max(1, Math.floor((mid1 - i) / 10));
+            for (let k = 1; k < (mid1 - i); k += step) {
+              const idxA = i + k;
+              const idxB = j - k;
+              if (idxB <= mid1) break;
+              totalPairs++;
+              if (getDistanceMeters(pts[idxA].lat, pts[idxA].lon, pts[idxB].lat, pts[idxB].lon) <= 45) {
+                nearPairs++;
+              }
+            }
+            if (totalPairs >= 3 && nearPairs / totalPairs >= 0.65) {
+              pts.splice(i + 1, j - i);
+              changed = true;
+              break;
+            }
+          }
+          if (changed) break;
+        }
+        if (changed) continue;
+
+        // 3. Geometric segment self-intersection (bow-tie / crossing loops)
+        function ccw(a, b, c) {
+          return (c.lon - a.lon) * (b.lat - a.lat) > (b.lon - a.lon) * (c.lat - a.lat);
+        }
+        function segmentsIntersect(a, b, c, d) {
+          return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+        }
+
+        for (let i = 1; i < pts.length - 6; i++) {
+          for (let j = i + 4; j < pts.length - 2; j++) {
+            // Ignore start/end loop closure near index 0 and end
+            if (i < 4 && j > pts.length - 5) continue;
+            if (segmentsIntersect(pts[i], pts[i + 1], pts[j], pts[j + 1])) {
+              // Cut out the smaller inner loop between i+1 and j
+              const innerLen = cum[j] - cum[i + 1];
+              if (innerLen < 15000) {
+                pts.splice(i + 1, j - i);
+                changed = true;
+                break;
+              }
+            }
+          }
+          if (changed) break;
+        }
+      }
+      return pts;
+    }
+
+    async function calculateRoute() {
+      if (waypoints.length < 2) return;
+      const mode = document.getElementById('mode-select').value;
+
+      document.getElementById('nav-distance').textContent = 'Bezig...';
+      document.getElementById('nav-instruction').textContent = 'Route berekenen';
+
+      try {
+        let routed = null;
+        try {
+          routed = await fetchFromBrouter(waypoints, mode);
+        } catch (bErr) {
+          routed = await fetchFromOsrm(waypoints, mode);
+        }
+
+        routeCoords = pruneDeadEndSpurs(routed.coords);
+        // Re-align every turn step to its exact coordinate on the final routeCoords so distances are 100% accurate
+        routeSteps = [];
+        let lastAlignedIdx = 0;
+        for (const st of routed.steps) {
+          if (st.type === 'arrive') {
+            routeSteps.push({ ...st, routeIdx: routeCoords.length - 1 });
+            continue;
+          }
+          const targetLat = Number.isFinite(st.coordLat) ? st.coordLat : (routed.coords[st.routeIdx]?.lat);
+          const targetLon = Number.isFinite(st.coordLon) ? st.coordLon : (routed.coords[st.routeIdx]?.lon);
+          if (!Number.isFinite(targetLat) || !Number.isFinite(targetLon)) continue;
+          const alignedIdx = findNearestRouteIndex(targetLat, targetLon, lastAlignedIdx, routeCoords.length - 1);
+          const snapDist = getDistanceMeters(targetLat, targetLon, routeCoords[alignedIdx].lat, routeCoords[alignedIdx].lon);
+          if (snapDist <= 35 && alignedIdx > lastAlignedIdx) {
+            lastAlignedIdx = alignedIdx;
+            routeSteps.push({ ...st, routeIdx: alignedIdx });
+          }
+        }
+        if (!routeSteps.some(s => s.type === 'arrive')) {
+          const destLabel = waypoints[waypoints.length - 1]?.label || 'Bestemming';
+          routeSteps.push({ routeIdx: routeCoords.length - 1, type: 'arrive', label: destLabel, baseText: 'Bestemming bereikt', streetName: '' });
+        }
+        currentRouteProgressIdx = 0;
+        lastSpokenStepIdx = -1;
+        lastSpokenCurrentStreet = '';
+
+        drawRouteOnMap();
+        updateSurfaceEstimate(mode);
+        await fetchElevationForRoute();
+        updateDaysPreview();
+        updateNavigation(currentPos.lat, currentPos.lon);
+      } catch (e) {
+        routeCoords = waypoints.map(w => ({ lat: w.lat, lon: w.lon, ele: 0, street: w.label || '' }));
+        routeSteps = [{ routeIdx: routeCoords.length - 1, type: 'arrive', label: waypoints[waypoints.length - 1]?.label || 'Bestemming', baseText: 'Bestemming bereikt', streetName: '' }];
+        currentRouteProgressIdx = 0;
+        drawRouteOnMap();
+        updateNavigation(currentPos.lat, currentPos.lon);
+        const reason = e && e.message ? e.message : 'onbekende fout';
+        console.warn('Geen route ontvangen van BRouter of OSRM:', reason, e);
+        showToast(`Routering mislukt (${reason}) — directe lijn getekend`);
+      }
+    }
+
+    const routeCanvasRenderer = L.canvas({ padding: 0.5 });
+
+    function drawRouteOnMap() {
+      routeLayerGroup.clearLayers();
+      routePolyline = null;
+      passedPolyline = null;
+      arrowMarkers = [];
+
+      const validCoords = routeCoords.filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lon));
+      if (validCoords.length < 2) return;
+
+      const latlngs = validCoords.map(c => [c.lat, c.lon]);
+      if (!map.hasLayer(routeLayerGroup)) {
+        routeLayerGroup.addTo(map);
+      }
+      map.invalidateSize({ animate: false });
+
+      routePolyline = L.polyline(latlngs, {
+        renderer: routeCanvasRenderer,
+        color: '#26406E',
+        weight: 6,
+        opacity: 0.95,
+        smoothFactor: 1
+      }).addTo(routeLayerGroup);
+
+      passedPolyline = L.polyline([], {
+        renderer: routeCanvasRenderer,
+        color: '#DAA24F',
+        weight: 6,
+        opacity: 0.95
+      }).addTo(routeLayerGroup);
+
+      routePolyline.bringToFront();
+      passedPolyline.bringToFront();
+
+      let accDist = 0;
+      const stepDist = 650;
+      for (let i = 1; i < validCoords.length; i++) {
+        const d = getDistanceMeters(validCoords[i - 1].lat, validCoords[i - 1].lon, validCoords[i].lat, validCoords[i].lon);
+        accDist += d;
+        if (accDist >= stepDist) {
+          accDist = 0;
+          const bearing = getBearing(validCoords[i - 1].lat, validCoords[i - 1].lon, validCoords[i].lat, validCoords[i].lon);
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="route-arrow" style="transform: rotate(${bearing}deg);"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2L14 13L8 9.8L2 13L8 2Z" fill="#26406E" stroke="#DAA24F" stroke-width="1.3" stroke-linejoin="round"/></svg></div>`,
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+          });
+          const m = L.marker([validCoords[i].lat, validCoords[i].lon], { icon, interactive: false });
+          arrowMarkers.push(m);
+          routeLayerGroup.addLayer(m);
+        }
+      }
+    }
+
+    // --- Elevation & Surface ---
+    async function fetchElevationForRoute() {
+      if (routeCoords.length < 2) return;
+      const step = Math.max(1, Math.floor(routeCoords.length / 80));
+      const sampled = [];
+      for (let i = 0; i < routeCoords.length; i += step) sampled.push(routeCoords[i]);
+
+      try {
+        const lats = sampled.map(p => p.lat.toFixed(5)).join(',');
+        const lons = sampled.map(p => p.lon.toFixed(5)).join(',');
+        const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lons}`);
+        const data = await res.json();
+        if (data.elevation && data.elevation.length === sampled.length) {
+          let gain = 0;
+          for (let i = 0; i < sampled.length; i++) {
+            sampled[i].ele = data.elevation[i];
+            if (i > 0 && sampled[i].ele > sampled[i - 1].ele) {
+              gain += (sampled[i].ele - sampled[i - 1].ele);
+            }
+          }
+          for (let i = 0; i < routeCoords.length; i++) {
+            const sIdx = Math.min(sampled.length - 1, Math.floor(i / step));
+            routeCoords[i].ele = sampled[sIdx].ele;
+          }
+          document.getElementById('stat-elev').textContent = Math.round(gain);
+          drawElevationProfile();
+        }
+      } catch (e) {}
+    }
+
+    function drawElevationProfile(highlightRatio = null) {
+      const canvas = document.getElementById('elevation-canvas');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      if (routeCoords.length < 2) return;
+
+      const eles = routeCoords.map(c => c.ele || 0);
+      const minE = Math.min(...eles) - 2;
+      const maxE = Math.max(...eles) + 4;
+      const range = Math.max(5, maxE - minE);
+
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let i = 0; i < routeCoords.length; i++) {
+        const x = (i / (routeCoords.length - 1)) * w;
+        const y = h - ((eles[i] - minE) / range) * (h - 20) - 8;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(218, 162, 79, 0.55)';
+      ctx.fill();
+
+      ctx.beginPath();
+      for (let i = 0; i < routeCoords.length; i++) {
+        const x = (i / (routeCoords.length - 1)) * w;
+        const y = h - ((eles[i] - minE) / range) * (h - 20) - 8;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#26406E';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      if (highlightRatio !== null) {
+        const hx = highlightRatio * w;
+        ctx.beginPath();
+        ctx.moveTo(hx, 0);
+        ctx.lineTo(hx, h);
+        ctx.strokeStyle = '#DAA24F';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+    }
+
+    const elevCanvas = document.getElementById('elevation-canvas');
+    function handleProfilePointer(e) {
+      if (routeCoords.length < 2) return;
+      const rect = elevCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const idx = Math.floor(ratio * (routeCoords.length - 1));
+      const pt = routeCoords[idx];
+
+      drawElevationProfile(ratio);
+      document.getElementById('profile-cursor-info').textContent = `${Math.round(pt.ele || 0)} m NAP`;
+
+      if (!hoverMarker) {
+        hoverMarker = L.circleMarker([pt.lat, pt.lon], {
+          radius: 7, color: '#DAA24F', fillColor: '#DAA24F', fillOpacity: 1, weight: 3
+        }).addTo(map);
+      } else {
+        hoverMarker.setLatLng([pt.lat, pt.lon]);
+      }
+    }
+    elevCanvas.addEventListener('mousemove', handleProfilePointer);
+    elevCanvas.addEventListener('touchmove', handleProfilePointer);
+
+    function updateSurfaceEstimate(mode) {
+      const paved = mode === 'foot' ? 60 : (mode === 'knooppunt' ? 92 : 86);
+      const unpaved = 100 - paved;
+      document.getElementById('surf-paved').style.width = `${paved}%`;
+      document.getElementById('surf-unpaved').style.width = `${unpaved}%`;
+      document.getElementById('surf-paved-lbl').textContent = `Verhard / Fietspad: ${paved}%`;
+      document.getElementById('surf-unpaved-lbl').textContent = `Onverhard / Gravel: ${unpaved}%`;
+    }
+
+    // --- ETA Helper ---
+    function updateEtaDisplay(remainingDistMeters, currentSpeedKmh) {
+      const etaEl = document.getElementById('stat-eta');
+      if (!remainingDistMeters || remainingDistMeters <= 5) {
+        etaEl.textContent = '--:--';
+        return;
+      }
+      const mode = document.getElementById('mode-select').value;
+      const defaultAvg = mode === 'foot' ? 4.8 : (mode === 'ebike' ? 23.0 : 19.0);
+      const effectiveSpeed = currentSpeedKmh > 4.0 ? (currentSpeedKmh * 0.6 + defaultAvg * 0.4) : defaultAvg;
+      const hoursLeft = (remainingDistMeters / 1000) / effectiveSpeed;
+      const arrival = new Date(Date.now() + hoursLeft * 3600000);
+      const hh = String(arrival.getHours()).padStart(2, '0');
+      const mm = String(arrival.getMinutes()).padStart(2, '0');
+      etaEl.textContent = `${hh}:${mm}`;
+    }
+
+    // --- Navigation Update (synchronized turn announcements & street-on-turn only) ---
+    function getSegmentDistanceAlongRoute(fromIdx, toIdx) {
+      if (toIdx <= fromIdx || !routeCoords.length) return 0;
+      let sum = 0;
+      const safeTo = Math.min(routeCoords.length - 1, toIdx);
+      for (let i = Math.max(0, fromIdx); i < safeTo; i++) {
+        sum += getDistanceMeters(routeCoords[i].lat, routeCoords[i].lon, routeCoords[i + 1].lat, routeCoords[i + 1].lon);
+      }
+      return sum;
+    }
+
+    function syncNavigatingBodyState() {
+      const active = Array.isArray(routeCoords) && routeCoords.length >= 2;
+      document.body.classList.toggle('is-navigating', active);
+      setTimeout(() => map.invalidateSize({ animate: false }), 60);
+    }
+
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => map.invalidateSize({ animate: false }), 180);
+    });
+    window.addEventListener('resize', () => {
+      map.invalidateSize({ animate: false });
+    });
+
+    function updateNavigation(lat, lon) {
+      syncNavigatingBodyState();
+      if (!routeCoords.length) return;
+
+      // Search around current progress first, allowing forward jumps and avoiding stale backwards loops
+      const searchMin = Math.max(0, currentRouteProgressIdx - 8);
+      const searchMax = Math.min(routeCoords.length - 1, currentRouteProgressIdx + 140);
+      let closestIdx = findNearestRouteIndex(lat, lon, searchMin, searchMax);
+
+      let distFromRoute = getDistanceMeters(lat, lon, routeCoords[closestIdx].lat, routeCoords[closestIdx].lon);
+      if (distFromRoute > 75) {
+        const globalIdx = findNearestRouteIndex(lat, lon, 0, routeCoords.length - 1);
+        const globalDist = getDistanceMeters(lat, lon, routeCoords[globalIdx].lat, routeCoords[globalIdx].lon);
+        // Only jump to a distant route section if it's genuinely closer and either ahead or off-route
+        if (globalDist < distFromRoute - 15 || distFromRoute > 120) {
+          closestIdx = globalIdx;
+          distFromRoute = globalDist;
+        }
+      }
+      currentRouteProgressIdx = closestIdx;
+
+      if (passedPolyline) {
+        passedPolyline.setLatLngs(routeCoords.slice(0, closestIdx + 1).map(c => [c.lat, c.lon]));
+      }
+
+      // Project current position onto the exact line segment around closestIdx for meter-accurate distance
+      let projLat = routeCoords[closestIdx].lat;
+      let projLon = routeCoords[closestIdx].lon;
+      let nextSegIdx = closestIdx;
+      let distFromProjToNextIdx = 0;
+
+      if (closestIdx < routeCoords.length - 1) {
+        const A = routeCoords[closestIdx];
+        const B = routeCoords[closestIdx + 1];
+        const dx = B.lon - A.lon;
+        const dy = B.lat - A.lat;
+        const len2 = dx * dx + dy * dy;
+        let t = len2 > 0 ? ((lon - A.lon) * dx + (lat - A.lat) * dy) / len2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        projLat = A.lat + t * dy;
+        projLon = A.lon + t * dx;
+        nextSegIdx = closestIdx + 1;
+        distFromProjToNextIdx = getDistanceMeters(projLat, projLon, B.lat, B.lon);
+      }
+      distFromRoute = getDistanceMeters(lat, lon, projLat, projLon);
+      const remainingDist = distFromProjToNextIdx + getSegmentDistanceAlongRoute(nextSegIdx, routeCoords.length - 1);
+      document.getElementById('stat-dist').textContent = (remainingDist / 1000).toFixed(2);
+      const curSpeed = parseFloat(document.getElementById('stat-speed').textContent) || 0;
+      updateEtaDisplay(remainingDist, curSpeed);
+
+      const bannerEl = document.getElementById('nav-banner');
+      const distEl = document.getElementById('nav-distance');
+      const instrEl = document.getElementById('nav-instruction');
+
+      // Off-route check (> 45m from route)
+      if (distFromRoute > 45) {
+        isCurrentlyOffRoute = true;
+        bannerEl.classList.add('off-route');
+        distEl.textContent = `${Math.round(distFromRoute)} m`;
+        instrEl.textContent = 'Van de route afgeweken';
+        renderNavIcon('offroute');
+        latestInstructionSpeech = `Je bent ${Math.round(distFromRoute)} meter van de route afgeweken`;
+        const now = Date.now();
+        if (voiceEnabled && (now - lastOffRouteAlertTime > 15000)) {
+          lastOffRouteAlertTime = now;
+          speakDutch(latestInstructionSpeech);
+        }
+        updateCurrentStreetDisplay(lat, lon, closestIdx, null, 0);
+        return;
+      } else if (isCurrentlyOffRoute) {
+        isCurrentlyOffRoute = false;
+        bannerEl.classList.remove('off-route');
+        showToast('Weer terug op de route');
+      }
+
+      let nextStep = null;
+      let nextStepArrayIdx = -1;
+      let distToTurn = remainingDist;
+
+      for (let s = 0; s < routeSteps.length; s++) {
+        const step = routeSteps[s];
+        if (step.routeIdx >= nextSegIdx) {
+          const dSum = distFromProjToNextIdx + getSegmentDistanceAlongRoute(nextSegIdx, step.routeIdx);
+          if (dSum > 6 || step.type === 'arrive') {
+            nextStep = step;
+            nextStepArrayIdx = s;
+            distToTurn = dSum;
+            break;
+          }
+        }
+      }
+
+      updateCurrentStreetDisplay(lat, lon, closestIdx, nextStep, distToTurn);
+
+      if (!nextStep || (nextStep.type === 'arrive' && distToTurn <= 15)) {
+        distEl.textContent = '0 m';
+        instrEl.textContent = 'Bestemming bereikt';
+        renderNavIcon('arrive');
+        latestInstructionSpeech = 'Bestemming bereikt';
+        if (lastSpokenStepIdx !== 99999) {
+          lastSpokenStepIdx = 99999;
+          lastTurnSpokenTime = Date.now();
+          speakDutch('Bestemming bereikt');
+        }
+        return;
+      }
+
+      if (distToTurn > 1000) {
+        distEl.textContent = formatDistance(distToTurn);
+        instrEl.textContent = 'Rechtdoor';
+        renderNavIcon('straight');
+        latestInstructionSpeech = `Volg de route nog ${formatDistance(distToTurn)}`;
+        return;
+      }
+
+      distEl.textContent = formatDistance(distToTurn);
+      instrEl.textContent = nextStep.label;
+      renderNavIcon(nextStep.type);
+
+      // If BRouter didn't provide a target street name yet, look up the street 25m past the turn once
+      if (!nextStep.streetName && !nextStep._streetLookedUp && nextStep.type !== 'arrive' && distToTurn <= 250) {
+        nextStep._streetLookedUp = true;
+        const afterIdx = Math.min(routeCoords.length - 1, nextStep.routeIdx + 2);
+        fetchReverseStreet(routeCoords[afterIdx].lat, routeCoords[afterIdx].lon).then(stName => {
+          if (stName) {
+            nextStep.streetName = stName;
+            nextStep.label = `${nextStep.baseText} (${stName})`;
+          }
+        });
+      }
+
+      // Build turn announcement: include target street only when turning onto a specific street
+      const metersRounded = distToTurn <= 45
+        ? Math.max(5, Math.round(distToTurn / 5) * 5)
+        : Math.max(10, Math.round(distToTurn / 10) * 10);
+      const isTurnWithStreet = nextStep.type !== 'arrive' && Boolean(nextStep.streetName);
+      const turnSpeech = distToTurn <= 28
+        ? (isTurnWithStreet ? `Nu ${nextStep.baseText.toLowerCase()}, ${nextStep.streetName} in` : `Nu ${nextStep.label.toLowerCase()}`)
+        : (isTurnWithStreet
+          ? `Over ${metersRounded} meter ${nextStep.baseText.toLowerCase()}, ${nextStep.streetName} in`
+          : `Over ${metersRounded} meter ${nextStep.label.toLowerCase()}`);
+      latestInstructionSpeech = turnSpeech;
+
+      // Two-stage synchronized announcement:
+      // Stage 1: advance warning at <= 150m; Stage 2: final execution cue at <= 35m
+      const stageKey = distToTurn <= 35 ? `${nextStepArrayIdx}-now` : `${nextStepArrayIdx}-pre`;
+      if (distToTurn <= 150 && lastSpokenStepIdx !== stageKey) {
+        lastSpokenStepIdx = stageKey;
+        lastTurnSpokenTime = Date.now();
+        speakDutch(turnSpeech);
+      }
+    }
+
+    let lastReverseGeocodeTime = 0;
+    let lastReverseGeocodeCoord = null;
+    let cachedReverseStreet = '';
+
+    async function fetchReverseStreet(lat, lon) {
+      const cacheKey = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+      if (streetCache[cacheKey]) {
+        cachedReverseStreet = streetCache[cacheKey];
+        return cachedReverseStreet;
+      }
+
+      const now = Date.now();
+      if (lastReverseGeocodeCoord && getDistanceMeters(lastReverseGeocodeCoord.lat, lastReverseGeocodeCoord.lon, lat, lon) < 25) {
+        return cachedReverseStreet;
+      }
+      if (now - lastReverseGeocodeTime < 3500) {
+        return cachedReverseStreet;
+      }
+      lastReverseGeocodeTime = now;
+      lastReverseGeocodeCoord = { lat, lon };
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=17&addressdetails=1&lat=${lat}&lon=${lon}`);
+        const data = await res.json();
+        const addr = data.address || {};
+        const road = addr.road || addr.cycleway || addr.footway || addr.path || addr.pedestrian || '';
+        if (road) {
+          cachedReverseStreet = road;
+          streetCache[cacheKey] = road;
+          persistStreetCache();
+        }
+        return road || cachedReverseStreet;
+      } catch (e) {
+        return cachedReverseStreet;
+      }
+    }
+
+    async function updateCurrentStreetDisplay(lat, lon, closestIdx, nextStep = null, distToTurn = 0) {
+      const streetEl = document.getElementById('nav-current-street');
+      if (!streetEl) return;
+
+      let streetName = routeCoords[closestIdx]?.street || '';
+      if (!streetName) {
+        streetName = await fetchReverseStreet(lat, lon);
+      }
+
+      currentDetectedStreet = streetName;
+
+      // Only show/speak street name when approaching a turn onto a named street (never announce current street while riding)
+      const approachingNamedTurn = nextStep && nextStep.type !== 'arrive' && nextStep.streetName && distToTurn <= 220;
+      if (approachingNamedTurn) {
+        streetEl.textContent = `Naar: ${nextStep.streetName}`;
+        streetEl.classList.add('visible');
+      } else {
+        streetEl.textContent = '';
+        streetEl.classList.remove('visible');
+      }
+    }
+
+    // --- GPS & Auto-Zoom ---
+    function setUserPosition(lat, lon, speedKmh = 0, explicitHeading = null) {
+      if (explicitHeading !== null && !isNaN(explicitHeading)) {
+        currentHeading = explicitHeading;
+      } else if (prevPos && getDistanceMeters(prevPos.lat, prevPos.lon, lat, lon) > 2) {
+        currentHeading = getBearing(prevPos.lat, prevPos.lon, lat, lon);
+      } else if (routeCoords.length > 1 && currentRouteProgressIdx < routeCoords.length - 1) {
+        const pA = routeCoords[currentRouteProgressIdx];
+        const pB = routeCoords[currentRouteProgressIdx + 1];
+        currentHeading = getBearing(pA.lat, pA.lon, pB.lat, pB.lon);
+      }
+
+      prevPos = { lat, lon };
+      currentPos = { lat, lon };
+
+      if (!userMarker) {
+        const icon = L.divIcon({ className: 'gps-puck', iconSize: [22, 22], iconAnchor: [11, 11] });
+        userMarker = L.marker([lat, lon], { icon }).addTo(map);
+      } else {
+        userMarker.setLatLng([lat, lon]);
+      }
+
+      if (followGps) {
+        const targetZoom = speedKmh > 22 ? 15 : (speedKmh > 6 ? 16 : map.getZoom());
+        map.setView([lat, lon], targetZoom, { animate: true });
+      }
+
+      if (mapOrientationMode === 'heading') {
+        applyMapRotation();
+      }
+
+      document.getElementById('stat-speed').textContent = speedKmh.toFixed(1);
+      updateNavigation(lat, lon);
+    }
+
+    if ('geolocation' in navigator) {
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          if (simInterval) return;
+          const speedKmh = pos.coords.speed ? pos.coords.speed * 3.6 : 0;
+          setUserPosition(pos.coords.latitude, pos.coords.longitude, speedKmh, pos.coords.heading);
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 1000 }
+      );
+    }
+
+    map.on('dragstart', () => {
+      followGps = false;
+      document.getElementById('btn-locate').classList.remove('active');
+    });
+
+    // --- GPX Parse Helper ---
+    function extractCleanTurnsFromGpx(coords, destLabel = 'Bestemming') {
+      const steps = [];
+      let lastTurnIdx = 0;
+
+      for (let i = 1; i < coords.length - 1; i++) {
+        let prevIdx = i - 1;
+        while (prevIdx > 0 && getDistanceMeters(coords[i].lat, coords[i].lon, coords[prevIdx].lat, coords[prevIdx].lon) < 18) {
+          prevIdx--;
+        }
+        let nextIdx = i + 1;
+        while (nextIdx < coords.length - 1 && getDistanceMeters(coords[i].lat, coords[i].lon, coords[nextIdx].lat, coords[nextIdx].lon) < 18) {
+          nextIdx++;
+        }
+
+        const bIn = getBearing(coords[prevIdx].lat, coords[prevIdx].lon, coords[i].lat, coords[i].lon);
+        const bOut = getBearing(coords[i].lat, coords[i].lon, coords[nextIdx].lat, coords[nextIdx].lon);
+        const angle = ((bOut - bIn + 540) % 360) - 180;
+
+        const distSinceLast = getSegmentDistanceAlongRouteIdx(coords, lastTurnIdx, i);
+        if (Math.abs(angle) >= 48 && distSinceLast >= 45) {
+          let type = angle > 0 ? 'right' : 'left';
+          let label = angle > 0 ? 'Rechtsaf' : 'Linksaf';
+          if (angle > 125) { type = 'sharp-right'; label = 'Scherp rechtsaf'; }
+          else if (angle < -125) { type = 'sharp-left'; label = 'Scherp linksaf'; }
+
+          steps.push({
+            routeIdx: i,
+            coordLat: coords[i].lat,
+            coordLon: coords[i].lon,
+            type,
+            label,
+            baseText: label,
+            streetName: ''
+          });
+          lastTurnIdx = i;
+        }
+      }
+
+      steps.push({
+        routeIdx: coords.length - 1,
+        coordLat: coords[coords.length - 1].lat,
+        coordLon: coords[coords.length - 1].lon,
+        type: 'arrive',
+        label: destLabel,
+        baseText: 'Bestemming bereikt',
+        streetName: ''
+      });
+      return steps;
+    }
+
+    function getSegmentDistanceAlongRouteIdx(coordsArr, fromIdx, toIdx) {
+      let sum = 0;
+      for (let k = Math.max(0, fromIdx); k < Math.min(coordsArr.length - 1, toIdx); k++) {
+        sum += getDistanceMeters(coordsArr[k].lat, coordsArr[k].lon, coordsArr[k + 1].lat, coordsArr[k + 1].lon);
+      }
+      return sum;
+    }
+
+    // --- Multi-Day GPX Split Preview & Export ---
+    function getMultiDaySlices() {
+      const days = parseInt(document.getElementById('days-select').value, 10) || 1;
+      if (routeCoords.length < 2) return [];
+
+      // Cumulative distances along route
+      const cumDist = [0];
+      for (let i = 1; i < routeCoords.length; i++) {
+        const d = getDistanceMeters(routeCoords[i - 1].lat, routeCoords[i - 1].lon, routeCoords[i].lat, routeCoords[i].lon);
+        cumDist.push(cumDist[i - 1] + d);
+      }
+      const totalDist = cumDist[cumDist.length - 1];
+      const targetPerDay = totalDist / days;
+
+      const slices = [];
+      let startIdx = 0;
+      for (let d = 0; d < days; d++) {
+        let endIdx = routeCoords.length - 1;
+        if (d < days - 1) {
+          const targetD = targetPerDay * (d + 1);
+          while (endIdx > startIdx + 1 && cumDist[endIdx - 1] > targetD) {
+            endIdx--;
+          }
+          // Find closest index to targetD
+          let bestIdx = startIdx + 1;
+          let bestDiff = Infinity;
+          for (let j = startIdx + 1; j < routeCoords.length; j++) {
+            const diff = Math.abs(cumDist[j] - targetD);
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              bestIdx = j;
+            }
+          }
+          endIdx = bestIdx;
+        }
+        const pts = routeCoords.slice(startIdx, endIdx + 1);
+        let distM = 0;
+        let gainM = 0;
+        for (let k = 1; k < pts.length; k++) {
+          distM += getDistanceMeters(pts[k - 1].lat, pts[k - 1].lon, pts[k].lat, pts[k].lon);
+          const diff = (pts[k].ele || 0) - (pts[k - 1].ele || 0);
+          if (diff > 0) gainM += diff;
+        }
+        slices.push({
+          day: d + 1,
+          pts,
+          distKm: (distM / 1000).toFixed(1),
+          gainM: Math.round(gainM)
+        });
+        // Overlap endIdx as startIdx of next day so transitions connect cleanly
+        startIdx = endIdx;
+      }
+      return slices;
+    }
+
+    function updateDaysPreview() {
+      const box = document.getElementById('days-preview');
+      const slices = getMultiDaySlices();
+      if (!slices.length) {
+        box.style.display = 'none';
+        return;
+      }
+      box.style.display = 'flex';
+      box.innerHTML = slices.map(s =>
+        `<div class="day-row"><span>Dag ${s.day}</span><span>${s.distKm} km • ↑ ${s.gainM} m</span></div>`
+      ).join('');
+    }
+
+    document.getElementById('days-select').addEventListener('change', updateDaysPreview);
+
+    // --- Event Listeners ---
+    document.getElementById('btn-voice').addEventListener('click', () => {
+      voiceEnabled = !voiceEnabled;
+      document.getElementById('btn-voice').classList.toggle('active', voiceEnabled);
+      showToast(voiceEnabled ? 'Spraakbegeleiding aan' : 'Spraakbegeleiding uit');
+      if (voiceEnabled) speakDutch('Spraakbegeleiding ingeschakeld');
+    });
+
+    document.getElementById('btn-repeat-voice').addEventListener('click', repeatCurrentAnnouncement);
+    document.getElementById('nav-icon-box').addEventListener('click', repeatCurrentAnnouncement);
+    document.getElementById('nav-info').addEventListener('click', repeatCurrentAnnouncement);
+
+    document.getElementById('btn-locate').addEventListener('click', () => {
+      followGps = true;
+      document.getElementById('btn-locate').classList.add('active');
+      map.setView([currentPos.lat, currentPos.lon], 16);
+      updateWeather(currentPos.lat, currentPos.lon);
+    });
+
+    // Map Orientation Toggle: North Up vs Follow Direction of Travel
+    document.getElementById('btn-orientation').addEventListener('click', () => {
+      const btn = document.getElementById('btn-orientation');
+      const iconSpan = document.getElementById('orientation-icon');
+
+      if (mapOrientationMode === 'north') {
+        mapOrientationMode = 'heading';
+        btn.classList.add('heading-mode');
+        iconSpan.innerHTML = getCustomIconSvg('heading', 19, '#26406E');
+        if (routeCoords.length > 1 && currentRouteProgressIdx < routeCoords.length - 1) {
+          const pA = routeCoords[currentRouteProgressIdx];
+          const pB = routeCoords[currentRouteProgressIdx + 1];
+          currentHeading = getBearing(pA.lat, pA.lon, pB.lat, pB.lon);
+        }
+        applyMapRotation();
+        showToast('Kaart volgt rijrichting');
+      } else {
+        mapOrientationMode = 'north';
+        btn.classList.remove('heading-mode');
+        iconSpan.innerHTML = getCustomIconSvg('north', 20, '#26406E');
+        applyMapRotation();
+        showToast('Kaart op het noorden');
+      }
+    });
+
+    document.getElementById('btn-knooppunten').addEventListener('click', toggleKnooppunten);
+    document.getElementById('pill-knooppunt').addEventListener('click', toggleKnooppunten);
+    document.getElementById('pill-lf').addEventListener('click', toggleLf);
+    document.getElementById('pill-law').addEventListener('click', toggleLaw);
+
+    document.querySelectorAll('.poi-toggle').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.poi;
+        if (activePois.has(key)) activePois.delete(key);
+        else activePois.add(key);
+        syncOverlayButtons();
+        await loadVisiblePois();
+      });
+    });
+
+    document.getElementById('btn-layer').addEventListener('click', () => {
+      map.removeLayer(tileLayers[currentLayerIdx]);
+      currentLayerIdx = (currentLayerIdx + 1) % tileLayers.length;
+      tileLayers[currentLayerIdx].addTo(map);
+      const names = ['OpenStreetMap (standaard)', 'CyclOSM Fietskaart', 'OpenTopoMap'];
+      showToast(names[currentLayerIdx]);
+    });
+
+    document.getElementById('btn-sim').addEventListener('click', () => {
+      const btn = document.getElementById('btn-sim');
+      if (simInterval) {
+        clearInterval(simInterval);
+        simInterval = null;
+        btn.classList.remove('active');
+        return;
+      }
+      if (!routeCoords.length) {
+        showToast('Maak eerst een route of laad een GPX');
+        return;
+      }
+      btn.classList.add('active');
+      simIndex = 0;
+      currentRouteProgressIdx = 0;
+      lastSpokenStepIdx = -1;
+      lastSpokenCurrentStreet = '';
+      followGps = true;
+      document.getElementById('btn-locate').classList.add('active');
+      let simDistMeters = 0;
+      const totalRouteM = getSegmentDistanceAlongRoute(0, routeCoords.length - 1);
+      simInterval = setInterval(() => {
+        if (simDistMeters >= totalRouteM) {
+          const endPt = routeCoords[routeCoords.length - 1];
+          setUserPosition(endPt.lat, endPt.lon, 0, currentHeading);
+          clearInterval(simInterval);
+          simInterval = null;
+          btn.classList.remove('active');
+          return;
+        }
+        // Advance ~8 meters per 400ms (~72 km/u fast preview, smooth enough to hit every 150m & 35m voice trigger)
+        simDistMeters += 8;
+        let acc = 0;
+        let posPt = routeCoords[routeCoords.length - 1];
+        let heading = currentHeading;
+        for (let i = 1; i < routeCoords.length; i++) {
+          const seg = getDistanceMeters(routeCoords[i - 1].lat, routeCoords[i - 1].lon, routeCoords[i].lat, routeCoords[i].lon);
+          if (acc + seg >= simDistMeters) {
+            const frac = seg > 0 ? (simDistMeters - acc) / seg : 0;
+            posPt = {
+              lat: routeCoords[i - 1].lat + (routeCoords[i].lat - routeCoords[i - 1].lat) * frac,
+              lon: routeCoords[i - 1].lon + (routeCoords[i].lon - routeCoords[i - 1].lon) * frac
+            };
+            heading = getBearing(routeCoords[i - 1].lat, routeCoords[i - 1].lon, routeCoords[i].lat, routeCoords[i].lon);
+            break;
+          }
+          acc += seg;
+        }
+        setUserPosition(posPt.lat, posPt.lon, 23.5, heading);
+      }, 400);
+    });
+
+    // Reverse waypoints order
+    document.getElementById('btn-reverse-wps').addEventListener('click', async () => {
+      if (waypoints.length < 2) return;
+      saveHistorySnapshot();
+      waypoints.reverse();
+      rebuildWaypointMarkers();
+      renderWaypointList();
+      await calculateRoute();
+      showToast('Routevolgorde omgekeerd');
+    });
+
+    // Undo / Redo
+    document.getElementById('btn-undo').addEventListener('click', async () => {
+      if (!historyStack.length) return;
+      redoStack.push(JSON.stringify(waypoints));
+      waypoints = JSON.parse(historyStack.pop());
+      updateUndoRedoButtons();
+      rebuildWaypointMarkers();
+      renderWaypointList();
+      if (waypoints.length >= 2) await calculateRoute();
+      else clearCalculatedRouteOnly();
+    });
+
+    document.getElementById('btn-redo').addEventListener('click', async () => {
+      if (!redoStack.length) return;
+      historyStack.push(JSON.stringify(waypoints));
+      waypoints = JSON.parse(redoStack.pop());
+      updateUndoRedoButtons();
+      rebuildWaypointMarkers();
+      renderWaypointList();
+      if (waypoints.length >= 2) await calculateRoute();
+      else clearCalculatedRouteOnly();
+    });
+
+    // Planner Modal Open / Close
+    const plannerBackdrop = document.getElementById('planner-backdrop');
+    document.getElementById('btn-open-planner').addEventListener('click', () => {
+      plannerBackdrop.classList.add('open');
+      if (routeCoords.length >= 2) {
+        drawElevationProfile();
+        updateDaysPreview();
+      }
+    });
+    document.getElementById('btn-close-planner').addEventListener('click', () => {
+      plannerBackdrop.classList.remove('open');
+    });
+    plannerBackdrop.addEventListener('click', (e) => {
+      if (e.target === plannerBackdrop) plannerBackdrop.classList.remove('open');
+    });
+
+    // Start Navigation & Save Offline button inside modal
+    document.getElementById('btn-start-nav').addEventListener('click', async () => {
+      const destTxt = document.getElementById('dest-input').value.trim();
+      const targetKm = parseFloat(document.getElementById('loop-km').value) || 0;
+      if (routeCoords.length < 2 && (destTxt || targetKm > 0)) {
+        const ok = await buildRouteFromForm();
+        if (!ok) return;
+      }
+      plannerBackdrop.classList.remove('open');
+      if (routeCoords.length >= 2) {
+        saveRouteOffline();
+        followGps = true;
+        document.getElementById('btn-locate').classList.add('active');
+        map.fitBounds(routePolyline.getBounds(), { padding: [95, 35] });
+        updateNavigation(currentPos.lat, currentPos.lon);
+      } else {
+        showToast('Kies eerst een route of rondrit');
+      }
+    });
+
+    // Separate Start & Destination controls
+    document.getElementById('btn-use-gps').addEventListener('click', () => {
+      document.getElementById('start-input').value = 'Huidige GPS-locatie';
+      showToast('Huidige GPS-locatie gekozen als start');
+    });
+
+    document.getElementById('btn-swap-points').addEventListener('click', () => {
+      const s = document.getElementById('start-input');
+      const d = document.getElementById('dest-input');
+      const tmp = s.value;
+      s.value = d.value;
+      d.value = tmp;
+    });
+
+    // Unified Route Builder ("Route maken")
+    async function buildRouteFromForm() {
+      const startTxt = document.getElementById('start-input').value.trim();
+      const destTxt = document.getElementById('dest-input').value.trim();
+      const targetKm = parseFloat(document.getElementById('loop-km').value) || 0;
+      const dir = document.getElementById('loop-dir').value;
+
+      let startPoint = null;
+      if (!startTxt || startTxt.toLowerCase() === 'huidige gps-locatie') {
+        startPoint = { lat: currentPos.lat, lon: currentPos.lon, label: 'Huidige GPS-locatie' };
+      } else {
+        startPoint = await geocodeAddress(startTxt);
+        if (!startPoint) {
+          showToast('Startpunt niet gevonden');
+          return false;
+        }
+      }
+
+      let destPoint = null;
+      if (destTxt) {
+        if (destTxt.toLowerCase() === 'huidige gps-locatie') {
+          destPoint = { lat: currentPos.lat, lon: currentPos.lon, label: 'Huidige GPS-locatie' };
+        } else {
+          destPoint = await geocodeAddress(destTxt);
+          if (!destPoint) {
+            showToast('Bestemming niet gevonden');
+            return false;
+          }
+        }
+      }
+
+      if (!destPoint && !targetKm && waypoints.length < 2) {
+        showToast('Vul een bestemming in of kies een rondrit-afstand');
+        return false;
+      }
+
+      saveHistorySnapshot();
+      const latFactor = 1 / 111.32;
+      const lonFactor = 1 / (111.32 * Math.cos(startPoint.lat * Math.PI / 180));
+      const dirMap = { N: Math.PI / 2, E: 0, S: -Math.PI / 2, W: Math.PI };
+
+      const returnToStart = document.getElementById('return-to-start').checked;
+
+      // Snap generated geometric via-points onto actual nearby roads/paths (OSRM Nearest) so they never land in meadows/ditches causing dead-end spurs
+      async function snapViaPoint(lat, lon, label) {
+        try {
+          const url = `https://router.project-osrm.org/nearest/v1/bike/${lon.toFixed(6)},${lat.toFixed(6)}?number=1`;
+          const json = await fetchJsonAny(url, 4000);
+          if (json && json.waypoints && json.waypoints[0] && Array.isArray(json.waypoints[0].location)) {
+            return {
+              lat: json.waypoints[0].location[1],
+              lon: json.waypoints[0].location[0],
+              label
+            };
+          }
+        } catch (e) {}
+        return { lat, lon, label };
+      }
+
+      function computeRouteKm(coords) {
+        if (!Array.isArray(coords) || coords.length < 2) return 0;
+        let m = 0;
+        for (let i = 1; i < coords.length; i++) {
+          m += getDistanceMeters(coords[i - 1].lat, coords[i - 1].lon, coords[i].lat, coords[i].lon);
+        }
+        return m / 1000;
+      }
+
+      // Iteratively scale lateral offset so actual routed distance matches targetKm closely
+      async function buildScaledWaypointsAndRoute(buildWpsFn, targetDistanceKm, isLoop = false) {
+        let scale = 1.0;
+        let bestWps = buildWpsFn(scale);
+        waypoints = bestWps;
+        rebuildWaypointMarkers();
+        renderWaypointList();
+        await calculateRoute();
+
+        if (!targetDistanceKm || targetDistanceKm <= 0) return;
+
+        for (let iter = 0; iter < 3; iter++) {
+          const actualKm = computeRouteKm(routeCoords);
+          if (actualKm <= 0.1) break;
+          const ratio = targetDistanceKm / actualKm;
+          // If actual distance is within 10% of target (or already shorter than minimum possible road distance), stop
+          if (Math.abs(1 - ratio) <= 0.10) break;
+          if (ratio < 1 && scale <= 0.12) break;
+
+          // Dampened adjustment so road detours don't over-oscillate
+          const nextScale = Math.max(0.08, Math.min(2.2, scale * (0.35 + 0.65 * ratio)));
+          if (Math.abs(nextScale - scale) < 0.05) break;
+          scale = nextScale;
+
+          waypoints = buildWpsFn(scale);
+          rebuildWaypointMarkers();
+          renderWaypointList();
+          await calculateRoute();
+        }
+      }
+
+      if (destPoint) {
+        const directKm = getDistanceMeters(startPoint.lat, startPoint.lon, destPoint.lat, destPoint.lon) / 1000;
+        const roadFactor = 1.32;
+        const baseBearingRad = Math.atan2(
+          (destPoint.lat - startPoint.lat) / latFactor,
+          (destPoint.lon - startPoint.lon) / lonFactor
+        );
+        let perpAngle = baseBearingRad + Math.PI / 2;
+        if (dir !== 'any') {
+          const desiredAngle = dirMap[dir];
+          const optA = baseBearingRad + Math.PI / 2;
+          const optB = baseBearingRad - Math.PI / 2;
+          const diffA = Math.abs(Math.atan2(Math.sin(optA - desiredAngle), Math.cos(optA - desiredAngle)));
+          const diffB = Math.abs(Math.atan2(Math.sin(optB - desiredAngle), Math.cos(optB - desiredAngle)));
+          perpAngle = diffA <= diffB ? optA : optB;
+        }
+
+        if (returnToStart) {
+          const mode = document.getElementById('mode-select').value;
+          const endStart = { lat: startPoint.lat, lon: startPoint.lon, label: startPoint.label || 'Beginpunt' };
+
+          async function fetchLegCoords(legWps) {
+            try {
+              const res = await fetchFromBrouter(legWps, mode);
+              return res.coords;
+            } catch (e) {
+              const res = await fetchFromOsrm(legWps, mode);
+              return res.coords;
+            }
+          }
+
+          // 1. Bereken eerst de natuurlijke directe heenweg (start -> bestemming)
+          const outboundCoords = await fetchLegCoords([startPoint, destPoint]);
+
+          // Hulpfunctie: meet welk percentage van de terugweg binnen 60m van de heenweg ligt
+          // (de eerste en laatste 250m bij vertrek en aankomst tellen niet mee)
+          function computeOverlapRatio(outPts, backPts) {
+            if (!outPts || outPts.length < 2 || !backPts || backPts.length < 2) return 0;
+            let totalCheckedDist = 0;
+            let overlappedDist = 0;
+            const totalBackKm = computeRouteKm(backPts);
+            const marginM = Math.min(250, totalBackKm * 1000 * 0.15);
+
+            let accDist = 0;
+            for (let i = 1; i < backPts.length; i++) {
+              const segM = getDistanceMeters(backPts[i - 1].lat, backPts[i - 1].lon, backPts[i].lat, backPts[i].lon);
+              accDist += segM;
+              if (accDist < marginM || (totalBackKm * 1000 - accDist) < marginM) continue;
+
+              totalCheckedDist += segM;
+              const midLat = (backPts[i - 1].lat + backPts[i].lat) / 2;
+              const midLon = (backPts[i - 1].lon + backPts[i].lon) / 2;
+
+              let minD = Infinity;
+              for (let j = 0; j < outPts.length; j += 2) {
+                const d = getDistanceMeters(midLat, midLon, outPts[j].lat, outPts[j].lon);
+                if (d < minD) {
+                  minD = d;
+                  if (minD <= 60) break;
+                }
+              }
+              if (minD <= 60) overlappedDist += segM;
+            }
+            return totalCheckedDist > 0 ? (overlappedDist / totalCheckedDist) : 0;
+          }
+
+          // 2. Probeer eerst de directe terugweg; als overlap > 5%, schuif 1 compact via-punt opzij tot overlap <= 5%
+          let chosenBackVia = null;
+          let bestBackCoords = await fetchLegCoords([destPoint, endStart]);
+          let bestOverlap = computeOverlapRatio(outboundCoords, bestBackCoords);
+
+          if (bestOverlap > 0.05) {
+            const outMidIdx = Math.floor(outboundCoords.length / 2);
+            const anchorLat = outboundCoords[outMidIdx]?.lat ?? ((startPoint.lat + destPoint.lat) / 2);
+            const anchorLon = outboundCoords[outMidIdx]?.lon ?? ((startPoint.lon + destPoint.lon) / 2);
+
+            const offsetsKm = [0.8, 1.5, 2.5, 3.8, 5.5, 7.5];
+            const angles = dir !== 'any' ? [perpAngle, perpAngle + Math.PI] : [perpAngle, perpAngle + Math.PI];
+
+            let foundGood = false;
+            for (const offKm of offsetsKm) {
+              for (const ang of angles) {
+                const candRaw = {
+                  lat: anchorLat + Math.sin(ang) * offKm * latFactor,
+                  lon: anchorLon + Math.cos(ang) * offKm * lonFactor
+                };
+                const snappedCand = await snapViaPoint(candRaw.lat, candRaw.lon, 'Terug via');
+                const candBackCoords = await fetchLegCoords([destPoint, snappedCand, endStart]);
+                const candOverlap = computeOverlapRatio(outboundCoords, candBackCoords);
+
+                if (candOverlap < bestOverlap) {
+                  bestOverlap = candOverlap;
+                  bestBackCoords = candBackCoords;
+                  chosenBackVia = snappedCand;
+                }
+                if (candOverlap <= 0.05) {
+                  foundGood = true;
+                  break;
+                }
+              }
+              if (foundGood) break;
+            }
+          }
+
+          waypoints = chosenBackVia
+            ? [startPoint, destPoint, chosenBackVia, endStart]
+            : [startPoint, destPoint, endStart];
+
+          rebuildWaypointMarkers();
+          renderWaypointList();
+          await calculateRoute();
+
+          if (routePolyline) map.fitBounds(routePolyline.getBounds(), { padding: [95, 40] });
+          const finalKm = computeRouteKm(routeCoords).toFixed(1);
+          const overlapPct = Math.round(bestOverlap * 100);
+          showToast(`Rondrit ${finalKm} km (overlap terugweg: ${overlapPct}%)`);
+          return true;
+        }
+
+        if (!targetKm || targetKm <= directKm * roadFactor * 1.05) {
+          waypoints = [startPoint, destPoint];
+          rebuildWaypointMarkers();
+          renderWaypointList();
+          await calculateRoute();
+        } else {
+          const midLat = (startPoint.lat + destPoint.lat) / 2;
+          const midLon = (startPoint.lon + destPoint.lon) / 2;
+          const initExtraKm = Math.max(1.5, (targetKm - directKm * roadFactor) * 0.42);
+
+          const [sp1, sp2, sp3] = await Promise.all([
+            snapViaPoint(
+              startPoint.lat + (destPoint.lat - startPoint.lat) * 0.30 + Math.sin(perpAngle) * (initExtraKm * 0.8) * latFactor,
+              startPoint.lon + (destPoint.lon - startPoint.lon) * 0.30 + Math.cos(perpAngle) * (initExtraKm * 0.8) * lonFactor,
+              'Via punt 1'
+            ),
+            snapViaPoint(
+              midLat + Math.sin(perpAngle) * initExtraKm * latFactor,
+              midLon + Math.cos(perpAngle) * initExtraKm * lonFactor,
+              'Via punt 2'
+            ),
+            snapViaPoint(
+              startPoint.lat + (destPoint.lat - startPoint.lat) * 0.70 + Math.sin(perpAngle) * (initExtraKm * 0.8) * latFactor,
+              startPoint.lon + (destPoint.lon - startPoint.lon) * 0.70 + Math.cos(perpAngle) * (initExtraKm * 0.8) * lonFactor,
+              'Via punt 3'
+            )
+          ]);
+
+          await buildScaledWaypointsAndRoute((sc) => {
+            const b1Lat = startPoint.lat + (destPoint.lat - startPoint.lat) * 0.30;
+            const b1Lon = startPoint.lon + (destPoint.lon - startPoint.lon) * 0.30;
+            const b3Lat = startPoint.lat + (destPoint.lat - startPoint.lat) * 0.70;
+            const b3Lon = startPoint.lon + (destPoint.lon - startPoint.lon) * 0.70;
+            return [
+              startPoint,
+              { lat: b1Lat + (sp1.lat - b1Lat) * sc, lon: b1Lon + (sp1.lon - b1Lon) * sc, label: 'Via punt 1' },
+              { lat: midLat + (sp2.lat - midLat) * sc, lon: midLon + (sp2.lon - midLon) * sc, label: 'Via punt 2' },
+              { lat: b3Lat + (sp3.lat - b3Lat) * sc, lon: b3Lon + (sp3.lon - b3Lon) * sc, label: 'Via punt 3' },
+              destPoint
+            ];
+          }, targetKm, false);
+        }
+
+        if (routePolyline) map.fitBounds(routePolyline.getBounds(), { padding: [95, 40] });
+        showToast(`${startPoint.label} → ${destPoint.label} (${computeRouteKm(routeCoords).toFixed(1)} km)`);
+        return true;
+      }
+
+      if (targetKm > 0) {
+        // Road factor ~1.35x: for a perimeter of targetKm, geometric radius is roughly (targetKm / 1.35) / (2 * PI)
+        const baseRadiusKm = (targetKm / 1.35) / (2 * Math.PI);
+        const baseAngle = dir !== 'any' ? dirMap[dir] : Math.random() * 2 * Math.PI;
+
+        const [sp1, sp2, sp3] = await Promise.all([
+          snapViaPoint(
+            startPoint.lat + Math.sin(baseAngle - 0.65) * baseRadiusKm * latFactor,
+            startPoint.lon + Math.cos(baseAngle - 0.65) * baseRadiusKm * lonFactor,
+            'Rondrit punt 1'
+          ),
+          snapViaPoint(
+            startPoint.lat + Math.sin(baseAngle) * (baseRadiusKm * 1.15) * latFactor,
+            startPoint.lon + Math.cos(baseAngle) * (baseRadiusKm * 1.15) * lonFactor,
+            'Rondrit punt 2'
+          ),
+          snapViaPoint(
+            startPoint.lat + Math.sin(baseAngle + 0.65) * baseRadiusKm * latFactor,
+            startPoint.lon + Math.cos(baseAngle + 0.65) * baseRadiusKm * lonFactor,
+            'Rondrit punt 3'
+          )
+        ]);
+        const endLoop = { lat: startPoint.lat, lon: startPoint.lon, label: startPoint.label || 'Eindpunt rondrit' };
+
+        await buildScaledWaypointsAndRoute((sc) => [
+          startPoint,
+          { lat: startPoint.lat + (sp1.lat - startPoint.lat) * sc, lon: startPoint.lon + (sp1.lon - startPoint.lon) * sc, label: 'Rondrit punt 1' },
+          { lat: startPoint.lat + (sp2.lat - startPoint.lat) * sc, lon: startPoint.lon + (sp2.lon - startPoint.lon) * sc, label: 'Rondrit punt 2' },
+          { lat: startPoint.lat + (sp3.lat - startPoint.lat) * sc, lon: startPoint.lon + (sp3.lon - startPoint.lon) * sc, label: 'Rondrit punt 3' },
+          endLoop
+        ], targetKm, true);
+
+        // Ensure waypoints sit cleanly on the pruned route itself so no marker sits on a removed spur/out-and-back
+        if (routeCoords.length >= 10) {
+          const p1Idx = Math.max(1, Math.floor(routeCoords.length * 0.25));
+          const p2Idx = Math.max(p1Idx + 1, Math.floor(routeCoords.length * 0.50));
+          const p3Idx = Math.max(p2Idx + 1, Math.floor(routeCoords.length * 0.75));
+          waypoints = [
+            startPoint,
+            { lat: routeCoords[p1Idx].lat, lon: routeCoords[p1Idx].lon, label: 'Rondrit punt 1' },
+            { lat: routeCoords[p2Idx].lat, lon: routeCoords[p2Idx].lon, label: 'Rondrit punt 2' },
+            { lat: routeCoords[p3Idx].lat, lon: routeCoords[p3Idx].lon, label: 'Rondrit punt 3' },
+            endLoop
+          ];
+          rebuildWaypointMarkers();
+          renderWaypointList();
+        }
+
+        if (routePolyline) map.fitBounds(routePolyline.getBounds(), { padding: [95, 40] });
+        showToast(`Rondrit ${computeRouteKm(routeCoords).toFixed(1)} km (doel ${targetKm} km)`);
+        return true;
+      }
+
+      if (waypoints.length >= 2) {
+        await calculateRoute();
+        if (routePolyline) map.fitBounds(routePolyline.getBounds(), { padding: [95, 40] });
+        return true;
+      }
+      return false;
+    }
+
+    document.getElementById('btn-build-route').addEventListener('click', async () => {
+      const ok = await buildRouteFromForm();
+      if (ok && routePolyline) {
+        plannerBackdrop.classList.remove('open');
+        setTimeout(() => {
+          map.invalidateSize({ animate: false });
+          map.fitBounds(routePolyline.getBounds(), { padding: [95, 40] });
+        }, 60);
+      }
+    });
+
+    document.getElementById('mode-select').addEventListener('change', async () => {
+      if (waypoints.length >= 2) await calculateRoute();
+    });
+
+    // GPX Import & Export
+    document.getElementById('gpx-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const xml = new DOMParser().parseFromString(ev.target.result, 'text/xml');
+        const trkpts = Array.from(xml.querySelectorAll('trkpt'));
+        if (!trkpts.length) {
+          showToast('Geen routepunten in GPX');
+          return;
+        }
+        routeCoords = trkpts.map(pt => ({
+          lat: parseFloat(pt.getAttribute('lat')),
+          lon: parseFloat(pt.getAttribute('lon')),
+          ele: parseFloat(pt.querySelector('ele')?.textContent || '0'),
+          street: ''
+        }));
+
+        let gain = 0;
+        for (let i = 1; i < routeCoords.length; i++) {
+          const diff = routeCoords[i].ele - routeCoords[i - 1].ele;
+          if (diff > 0) gain += diff;
+        }
+        document.getElementById('stat-elev').textContent = Math.round(gain);
+
+        routeSteps = extractCleanTurnsFromGpx(routeCoords);
+        currentRouteProgressIdx = 0;
+        drawRouteOnMap();
+        drawElevationProfile();
+        updateDaysPreview();
+        map.fitBounds(routePolyline.getBounds(), { padding: [90, 40] });
+        updateNavigation(routeCoords[0].lat, routeCoords[0].lon);
+        showToast('GPX geladen');
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('btn-export-gpx').addEventListener('click', () => {
+      const slices = getMultiDaySlices();
+      if (!slices.length) {
+        showToast('Geen route om te exporteren');
+        return;
+      }
+      const totalDays = slices.length;
+      for (const s of slices) {
+        if (s.pts.length < 2) continue;
+        const trkpts = s.pts.map(p => `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><ele>${(p.ele || 0).toFixed(1)}</ele></trkpt>`).join('\n');
+        const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Fiets-Nav">\n  <trk><name>Route Dag ${s.day} (${s.distKm} km)</name><trkseg>\n${trkpts}\n  </trkseg></trk>\n</gpx>`;
+        const blob = new Blob([gpx], { type: 'application/gpx+xml' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = totalDays > 1 ? `route-dag-${s.day}.gpx` : `route.gpx`;
+        a.click();
+      }
+      showToast(totalDays > 1 ? `${totalDays} dag-GPX bestanden geëxporteerd` : 'GPX geëxporteerd');
+    });
+
+    // Individual Section Clear Buttons
+    document.getElementById('wis-search').addEventListener('click', () => {
+      document.getElementById('start-input').value = '';
+      document.getElementById('dest-input').value = '';
+    });
+
+    document.getElementById('wis-loop').addEventListener('click', () => {
+      document.getElementById('loop-km').value = '0';
+      document.getElementById('loop-dir').value = 'any';
+      document.getElementById('return-to-start').checked = false;
+    });
+
+    document.getElementById('wis-waypoints').addEventListener('click', () => {
+      saveHistorySnapshot();
+      waypoints = [];
+      rebuildWaypointMarkers();
+      renderWaypointList();
+      clearCalculatedRouteOnly();
+    });
+
+    document.getElementById('wis-layers').addEventListener('click', () => {
+      knooppuntenActive = false;
+      lfActive = false;
+      lawActive = false;
+      activePois.clear();
+      map.removeLayer(lfOverlayLayer);
+      map.removeLayer(lawOverlayLayer);
+      map.removeLayer(knooppuntenLayer);
+      poiLayer.clearLayers();
+      syncOverlayButtons();
+    });
+
+    document.getElementById('wis-gpx').addEventListener('click', () => {
+      document.getElementById('gpx-input').value = '';
+      document.getElementById('days-select').value = '1';
+      updateDaysPreview();
+      localStorage.removeItem(STORAGE_KEY);
+      showToast('Offline opslag gewist');
+    });
+
+    // Global Clear Button on Bottom Bar
+    document.getElementById('btn-clear-all').addEventListener('click', () => {
+      if (simInterval) {
+        clearInterval(simInterval);
+        simInterval = null;
+        document.getElementById('btn-sim').classList.remove('active');
+      }
+      saveHistorySnapshot();
+      waypoints = [];
+      document.getElementById('start-input').value = '';
+      document.getElementById('dest-input').value = '';
+      rebuildWaypointMarkers();
+      renderWaypointList();
+      clearCalculatedRouteOnly();
+      localStorage.removeItem(STORAGE_KEY);
+      showToast('Route gewist');
+    });
+
+    // Moving Timer
+    setInterval(() => {
+      const speed = parseFloat(document.getElementById('stat-speed').textContent);
+      if (speed > 1.5) {
+        movingSeconds++;
+        const mins = String(Math.floor(movingSeconds / 60)).padStart(2, '0');
+        const secs = String(movingSeconds % 60).padStart(2, '0');
+        document.getElementById('stat-time').textContent = `${mins}:${secs}`;
+      }
+    }, 1000);
+
+    // Initialize custom SVG icons
+    document.getElementById('ico-repeat').innerHTML = getCustomIconSvg('repeat', 18, 'currentColor');
+    document.getElementById('btn-locate').innerHTML = getCustomIconSvg('locate', 20, 'currentColor');
+    document.getElementById('orientation-icon').innerHTML = getCustomIconSvg('north', 20, '#26406E');
+    document.getElementById('btn-knooppunten').innerHTML = getCustomIconSvg('knooppunt', 20, 'currentColor');
+    document.getElementById('btn-layer').innerHTML = getCustomIconSvg('layer', 20, 'currentColor');
+    document.getElementById('btn-sim').innerHTML = getCustomIconSvg('sim', 20, 'currentColor');
+    document.getElementById('btn-undo').innerHTML = getCustomIconSvg('undo', 19, '#26406E');
+    document.getElementById('btn-redo').innerHTML = getCustomIconSvg('redo', 19, '#26406E');
+    document.getElementById('ico-planner').innerHTML = getCustomIconSvg('planner', 18, '#DAA24F');
+    document.getElementById('ico-clear').innerHTML = getCustomIconSvg('clear', 16, '#26406E');
+    document.getElementById('ico-gps').innerHTML = getCustomIconSvg('gps-pin', 16, '#26406E');
+    document.getElementById('ico-swap').innerHTML = getCustomIconSvg('swap', 17, '#26406E');
+
+    document.getElementById('ico-modal-title').innerHTML = getCustomIconSvg('planner', 19, '#DAA24F');
+    document.getElementById('ico-modal-close').innerHTML = getCustomIconSvg('clear', 16, '#26406E');
+    document.querySelectorAll('.ico-wis').forEach(el => { el.innerHTML = getCustomIconSvg('clear', 12, '#26406E'); });
+    document.getElementById('ico-loop').innerHTML = getCustomIconSvg('loop', 15, '#26406E');
+    document.getElementById('ico-pill-kp').innerHTML = getCustomIconSvg('knooppunt', 14, '#26406E');
+    document.getElementById('ico-pill-lf').innerHTML = getCustomIconSvg('lf', 15, '#26406E');
+    document.getElementById('ico-pill-law').innerHTML = getCustomIconSvg('law', 14, '#26406E');
+    document.getElementById('ico-pill-cafe').innerHTML = getCustomIconSvg('poi-cafe', 14, '#26406E');
+    document.getElementById('ico-pill-bench').innerHTML = getCustomIconSvg('poi-bench', 14, '#26406E');
+    document.getElementById('ico-pill-repair').innerHTML = getCustomIconSvg('poi-repair', 14, '#26406E');
+    document.getElementById('ico-pill-water').innerHTML = getCustomIconSvg('poi-water', 14, '#26406E');
+    document.getElementById('ico-export').innerHTML = getCustomIconSvg('export', 15, '#26406E');
+    document.getElementById('ico-import').innerHTML = getCustomIconSvg('import', 15, '#26406E');
+    document.getElementById('ico-start-nav').innerHTML = getCustomIconSvg('play', 16, '#DAA24F');
+
+    // Restore saved offline route on startup
+    restoreOfflineRoute();
+    // Register Service Worker for PWA offline app shell
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
+
