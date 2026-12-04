@@ -1,0 +1,2138 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>RoutePlanner Pro — e-Bike & Wandelen</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <style>
+    :root {
+      --blue-primary: #1d4ed8;
+      --blue-dark: #1e3a8a;
+      --blue-deep: #0f172a;
+      --blue-light: #eff6ff;
+      --blue-mid: #3b82f6;
+      --accent-amber: #f59e0b;
+      --accent-amber-dark: #d97706;
+      --accent-teal: #0d9488;
+      --accent-rose: #e11d48;
+      --bg-glass: rgba(255, 255, 255, 0.94);
+      --bg-dark-glass: rgba(15, 23, 42, 0.93);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --border: #cbd5e1;
+      --shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.16);
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.10);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      color: var(--text-main);
+      background: #dbeafe;
+      overflow: hidden;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background: linear-gradient(160deg, #eff6ff 0%, #e0f2fe 55%, #dcfce7 100%);
+    }
+
+    #fallbackCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      display: none;
+      cursor: crosshair;
+    }
+
+    .top-bar {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: 10px;
+      right: 10px;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      padding: 6px 8px;
+      border-radius: 16px;
+      box-shadow: var(--shadow-lg);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--blue-deep);
+      font-size: 16px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.1s, background 0.15s;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+      background: var(--blue-light);
+    }
+
+    .brand-badge {
+      background: linear-gradient(135deg, var(--blue-primary), var(--blue-mid));
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 7px 9px;
+      border-radius: 10px;
+      letter-spacing: 0.4px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 14px;
+      color: var(--blue-deep);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-right: auto;
+    }
+
+    .pill-btn {
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 11px;
+      border: 1px solid transparent;
+      font-size: 12.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.1s;
+    }
+
+    .pill-btn.sd {
+      background: var(--blue-light);
+      color: var(--blue-primary);
+      border-color: #bfdbfe;
+    }
+
+    .pill-btn.gpx {
+      background: linear-gradient(135deg, var(--accent-amber), var(--accent-amber-dark));
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(217, 119, 6, 0.35);
+    }
+
+    .pill-btn:active {
+      transform: scale(0.95);
+    }
+
+    .sub-controls {
+      position: fixed;
+      top: calc(max(12px, env(safe-area-inset-top)) + 58px);
+      left: 10px;
+      right: 10px;
+      z-index: 1000;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .left-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .ctrl-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-glass);
+      backdrop-filter: blur(10px);
+      box-shadow: var(--shadow-sm);
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--blue-deep);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .ctrl-btn.active-nav {
+      background: var(--blue-primary);
+      color: #fff;
+      border-color: var(--blue-dark);
+    }
+
+    .right-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .profile-toggle {
+      display: inline-flex;
+      background: var(--bg-glass);
+      backdrop-filter: blur(10px);
+      padding: 3px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .profile-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 11px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .profile-btn.active {
+      background: var(--blue-primary);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(29, 78, 216, 0.3);
+    }
+
+    .layer-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .layer-select {
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg-glass);
+      backdrop-filter: blur(10px);
+      box-shadow: var(--shadow-sm);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--blue-deep);
+      outline: none;
+    }
+
+    .network-toggle {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 11px;
+      border: 1px solid var(--accent-teal);
+      background: var(--accent-teal);
+      color: #fff;
+      box-shadow: var(--shadow-sm);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .network-toggle.inactive {
+      background: var(--bg-glass);
+      color: var(--text-main);
+      border-color: var(--border);
+    }
+
+    .nav-banner {
+      position: fixed;
+      top: calc(max(12px, env(safe-area-inset-top)) + 58px);
+      left: 58px;
+      right: 10px;
+      z-index: 1001;
+      background: var(--bg-dark-glass);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 14px;
+      box-shadow: var(--shadow-lg);
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+    }
+
+    .nav-banner.visible {
+      display: flex;
+    }
+
+    .nav-banner-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #93c5fd;
+      font-weight: 700;
+    }
+
+    .nav-banner-main {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .bottom-dock {
+      position: fixed;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: 10px;
+      right: 10px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      pointer-events: none;
+    }
+
+    .telemetry-card {
+      background: var(--bg-dark-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: #fff;
+      border-radius: 16px;
+      padding: 10px 12px;
+      box-shadow: var(--shadow-lg);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      pointer-events: auto;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    .tel-box {
+      background: rgba(255, 255, 255, 0.07);
+      padding: 6px 4px;
+      border-radius: 10px;
+    }
+
+    .tel-val {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #fff;
+      display: block;
+    }
+
+    .tel-val.accent {
+      color: #60a5fa;
+    }
+
+    .tel-val.warn {
+      color: #fbbf24;
+    }
+
+    .tel-lbl {
+      font-size: 10px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .elevation-strip {
+      width: 100%;
+      height: 36px;
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 9px;
+      overflow: hidden;
+      margin-bottom: 8px;
+      position: relative;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+    }
+
+    #elevCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .elev-badge {
+      position: absolute;
+      top: 3px;
+      right: 6px;
+      font-size: 10px;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.75);
+      padding: 1px 6px;
+      border-radius: 6px;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 6px;
+      justify-content: space-between;
+    }
+
+    .act-btn {
+      flex: 1;
+      height: 32px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .act-btn.primary {
+      background: var(--blue-mid);
+      border-color: #60a5fa;
+    }
+
+    .act-btn.danger {
+      background: rgba(225, 29, 72, 0.22);
+      border-color: rgba(244, 63, 94, 0.45);
+      color: #fda4af;
+    }
+
+    .region-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 1px 2px;
+      scrollbar-width: none;
+      pointer-events: auto;
+    }
+
+    .region-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .region-chip {
+      background: var(--bg-glass);
+      border: 1px solid var(--border);
+      color: var(--blue-deep);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 7px 13px;
+      border-radius: 999px;
+      box-shadow: var(--shadow-sm);
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .region-chip.active {
+      background: var(--blue-primary);
+      color: #fff;
+      border-color: var(--blue-dark);
+    }
+
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.52);
+      z-index: 2000;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .drawer-backdrop.open {
+      display: flex;
+    }
+
+    .drawer-sheet {
+      width: 100%;
+      max-width: 560px;
+      max-height: 84vh;
+      background: #fff;
+      border-radius: 22px 22px 0 0;
+      padding: 18px 18px calc(24px + env(safe-area-inset-bottom));
+      box-shadow: 0 -6px 28px rgba(15, 23, 42, 0.25);
+      overflow-y: auto;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .drawer-header h2 {
+      margin: 0;
+      font-size: 17px;
+      color: var(--blue-deep);
+    }
+
+    .close-drawer {
+      border: none;
+      background: var(--blue-light);
+      color: var(--blue-primary);
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .field-group {
+      margin-bottom: 12px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .field-group input, .field-group select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      font-size: 14px;
+      color: var(--text-main);
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, var(--blue-primary), var(--blue-mid));
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+
+    .amber-btn {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, var(--accent-amber), var(--accent-amber-dark));
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+
+    .saved-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 8px;
+      background: #f8fafc;
+    }
+
+    .saved-item-info strong {
+      display: block;
+      font-size: 14px;
+      color: var(--blue-deep);
+    }
+
+    .saved-item-info span {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .info-pill-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .info-card {
+      background: var(--blue-light);
+      border: 1px solid #bfdbfe;
+      border-radius: 11px;
+      padding: 10px;
+    }
+
+    .info-card strong {
+      display: block;
+      font-size: 13px;
+      color: var(--blue-dark);
+    }
+
+    .info-card span {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .toast {
+      position: fixed;
+      top: 120px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--bg-dark-glass);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      z-index: 3000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      white-space: nowrap;
+      border: 1px solid rgba(96, 165, 250, 0.4);
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+
+    .wp-pin {
+      background: var(--blue-primary);
+      color: #fff;
+      border: 2.5px solid #fff;
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.4);
+    }
+
+    .wp-pin.start { background: var(--accent-teal); }
+    .wp-pin.end { background: var(--accent-rose); }
+
+
+    .node-pin {
+      background: #0f172a;
+      color: #fde047;
+      border: 2px solid #facc15;
+      border-radius: 50%;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 800;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.45);
+      white-space: nowrap;
+    }
+    .node-pin.walk {
+      background: #115e59;
+      color: #99f6e4;
+      border-color: #2dd4bf;
+    }
+    .node-search-btn {
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 11px;
+      border: 1px solid #facc15;
+      background: #0f172a;
+      color: #fde047;
+      box-shadow: var(--shadow-sm);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .poi-pin {
+      background: var(--accent-amber);
+      color: #fff;
+      border: 2px solid #fff;
+      border-radius: 8px;
+      padding: 2px 5px;
+      font-size: 10px;
+      font-weight: 800;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+      white-space: nowrap;
+    }
+
+    .leaflet-control-attribution {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+  <canvas id="fallbackCanvas"></canvas>
+
+  <!-- Top Toolbar -->
+  <div class="top-bar">
+    <button class="icon-btn" id="btnMenu" title="Instellingen & profiel">≡</button>
+    <div class="brand-badge">NAV</div>
+    <div class="brand-title" id="headerTitle">e-Bike & Wandel Pro</div>
+    <button class="icon-btn" id="btnPoiSearch" title="POI's onderweg">☕</button>
+    <button class="icon-btn" id="btnImportGpx" title="GPX importeren">↑</button>
+    <button class="icon-btn" id="btnFavorites" title="Opgeslagen routes">★</button>
+    <button class="pill-btn sd" id="btnSdInfo" title="Export voor microSD">SD</button>
+    <button class="pill-btn gpx" id="btnExportGpx" title="Exporteer GPX">↓ GPX</button>
+  </div>
+
+  <!-- Sub Controls -->
+  <div class="sub-controls">
+    <div class="left-stack">
+      <button class="ctrl-btn" id="btnZoomIn">+</button>
+      <button class="ctrl-btn" id="btnZoomOut">−</button>
+      <button class="ctrl-btn" id="btnLocate" title="Mijn GPS-locatie">◎</button>
+      <button class="ctrl-btn" id="btnCompass" title="Kaartoriëntatie" style="font-size:14px;">🧭</button>
+    </div>
+
+    <div class="right-stack">
+      <div class="profile-toggle">
+        <button class="profile-btn active" id="modeEbike">⚡ e-Bike</button>
+        <button class="profile-btn" id="modeWalk">🥾 Wandelen</button>
+      </div>
+
+      <div class="layer-row">
+        <select class="layer-select" id="baseLayerSelect">
+          <option value="osm">Standaard Kaart</option>
+          <option value="cyclosm">CyclOSM Fietskaart</option>
+          <option value="opentopo">Topografisch + Hoogtelijnen</option>
+        </select>
+        <button class="network-toggle" id="btnNetworkLayer">Knooppunten</button>
+        <button class="node-search-btn" id="btnLoadNodes" title="Laad knooppunten in beeld">⊕ Punten</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Navigatie Banner -->
+  <div class="nav-banner" id="navBanner">
+    <div class="nav-banner-top">
+      <span id="navStatusLabel">LIVE GPS NAVIGATIE</span>
+      <span id="navSpeedLive">0,0 km/u</span>
+    </div>
+    <div class="nav-banner-main" id="navNextStep">Volg de blauwe route op de kaart</div>
+  </div>
+
+  <!-- Bottom Telemetry & Region Dock -->
+  <div class="bottom-dock">
+    <div class="telemetry-card">
+      <div class="telemetry-grid">
+        <div class="tel-box">
+          <span class="tel-val accent" id="statDist">0,0 km</span>
+          <span class="tel-lbl">Afstand</span>
+        </div>
+        <div class="tel-box">
+          <span class="tel-val" id="statTime">0u 00m</span>
+          <span class="tel-lbl">Reistijd</span>
+        </div>
+        <div class="tel-box">
+          <span class="tel-val warn" id="statElev">+0 / -0 m</span>
+          <span class="tel-lbl">Hoogtemeters</span>
+        </div>
+        <div class="tel-box">
+          <span class="tel-val" id="statBattery">-- %</span>
+          <span class="tel-lbl" id="statExtraLbl">Accu verbruik</span>
+        </div>
+      </div>
+
+      <div class="elevation-strip" id="elevContainer" title="Tik voor volledige route-analyse">
+        <canvas id="elevCanvas"></canvas>
+        <span class="elev-badge" id="elevSummary">Hoogteprofiel & Ondergrond</span>
+      </div>
+
+      <div class="action-row">
+        <button class="act-btn primary" id="btnStartNav">▶ Start Navigatie</button>
+        <button class="act-btn" id="btnRouteDetails">📊 Analyse</button>
+        <button class="act-btn" id="btnUndo">↶ Stap</button>
+        <button class="act-btn" id="btnLoop">↻ Rondrit</button>
+        <button class="act-btn danger" id="btnClear">Wis</button>
+      </div>
+    </div>
+
+    <div class="region-bar" id="regionBar">
+      <button class="region-chip active" data-lat="52.0115" data-lng="4.7104" data-zoom="13">Gouda</button>
+      <button class="region-chip" data-lat="52.0850" data-lng="4.7800" data-zoom="12">Groene Hart</button>
+      <button class="region-chip" data-lat="52.1667" data-lng="5.8333" data-zoom="11">Veluwe</button>
+      <button class="region-chip" data-lat="50.8250" data-lng="5.8900" data-zoom="12">Zuid-Limburg</button>
+      <button class="region-chip" data-lat="50.5600" data-lng="6.4500" data-zoom="11">Eifel (DE)</button>
+      <button class="region-chip" data-lat="52.6675" data-lng="4.8350" data-zoom="12">Heerhugowaard</button>
+    </div>
+  </div>
+
+  <input type="file" id="gpxFileInput" accept=".gpx,application/gpx+xml,text/xml" style="display:none" />
+  <div class="toast" id="toast"></div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop">
+    <div class="drawer-sheet" id="drawerContent"></div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <script>
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2500);
+    }
+
+    function formatDuration(seconds) {
+      const totalMin = Math.round(seconds / 60);
+      const h = Math.floor(totalMin / 60);
+      const m = totalMin % 60;
+      return `${h}u ${String(m).padStart(2, '0')}m`;
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    let sportMode = 'ebike';
+    let ebikeSpeedKmh = parseFloat(localStorage.getItem('rp_ebike_speed') || '22');
+    let walkSpeedKmh = parseFloat(localStorage.getItem('rp_walk_speed') || '5');
+    let batteryWh = parseFloat(localStorage.getItem('rp_bat_wh') || '625');
+    let autoSnapRoads = localStorage.getItem('rp_snap') !== 'false';
+
+    let waypoints = [];
+    let routeCoords = [];
+    let routeSteps = [];
+    let lastStats = {
+      distKm: 0,
+      durationSec: 0,
+      ascent: 0,
+      descent: 0,
+      maxGrade: 0,
+      batteryPct: 0,
+      surfaceSummary: 'Asfalt & Fietspaden'
+    };
+
+    let watchId = null;
+    let recordedTrack = [];
+    let headingUp = false;
+    let networkActive = true;
+
+    const hasLeaflet = typeof window.L !== 'undefined';
+    let map = null;
+    let currentBase = null;
+    let cyclingNetworkLayer = null;
+    let hikingNetworkLayer = null;
+    let routeOutline = null;
+    let routeLine = null;
+    let markers = [];
+    let poiMarkers = [];
+    let nodeMarkers = [];
+    let loadedNodes = [];
+    let userMarker = null;
+
+    let fbCenter = { lat: 52.0115, lng: 4.7104 };
+    let fbZoom = 13;
+    let fbUserPos = null;
+    const fbCanvas = document.getElementById('fallbackCanvas');
+
+    function fbLatLngToPx(lat, lng) {
+      const scale = Math.pow(2, fbZoom - 13) * 1400;
+      const x = fbCanvas.width / 2 + (lng - fbCenter.lng) * scale * Math.cos(fbCenter.lat * Math.PI / 180);
+      const y = fbCanvas.height / 2 - (lat - fbCenter.lat) * scale;
+      return { x, y };
+    }
+
+    function fbPxToLatLng(x, y) {
+      const scale = Math.pow(2, fbZoom - 13) * 1400;
+      const lng = fbCenter.lng + (x - fbCanvas.width / 2) / (scale * Math.cos(fbCenter.lat * Math.PI / 180));
+      const lat = fbCenter.lat - (y - fbCanvas.height / 2) / scale;
+      return { lat, lng };
+    }
+
+    function renderFallbackMap() {
+      if (hasLeaflet) return;
+      fbCanvas.style.display = 'block';
+      fbCanvas.width = window.innerWidth;
+      fbCanvas.height = window.innerHeight;
+      const ctx = fbCanvas.getContext('2d');
+      ctx.clearRect(0, 0, fbCanvas.width, fbCanvas.height);
+
+      ctx.strokeStyle = 'rgba(29, 78, 216, 0.12)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < fbCanvas.width; x += 48) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, fbCanvas.height); ctx.stroke();
+      }
+      for (let y = 0; y < fbCanvas.height; y += 48) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(fbCanvas.width, y); ctx.stroke();
+      }
+
+      ctx.fillStyle = '#1e3a8a';
+      ctx.font = '700 13px sans-serif';
+      ctx.fillText(`Kaartcentrum: ${fbCenter.lat.toFixed(4)}, ${fbCenter.lng.toFixed(4)} (Tik om punten te zetten)`, 16, fbCanvas.height / 2 - 40);
+
+      const linePts = routeCoords.length ? routeCoords : waypoints.map(w => [w.lat, w.lng]);
+      if (linePts.length >= 2) {
+        ctx.strokeStyle = sportMode === 'ebike' ? '#2563eb' : '#0d9488';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        linePts.forEach((p, idx) => {
+          const pt = fbLatLngToPx(p[0], p[1]);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.stroke();
+      }
+
+      waypoints.forEach((wp, idx) => {
+        const pt = fbLatLngToPx(wp.lat, wp.lng);
+        ctx.fillStyle = idx === 0 ? '#0d9488' : (idx === waypoints.length - 1 ? '#e11d48' : '#1d4ed8');
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(idx === 0 ? 'S' : (idx === waypoints.length - 1 ? 'E' : String(idx + 1)), pt.x, pt.y);
+      });
+
+      loadedNodes.forEach(nd => {
+        const pt = fbLatLngToPx(nd.lat, nd.lng);
+        ctx.fillStyle = nd.type === 'walk' ? '#115e59' : '#0f172a';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = nd.type === 'walk' ? '#2dd4bf' : '#facc15';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = nd.type === 'walk' ? '#99f6e4' : '#fde047';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(nd.ref, pt.x, pt.y);
+      });
+
+      if (fbUserPos) {
+        const u = fbLatLngToPx(fbUserPos.lat, fbUserPos.lng);
+        ctx.fillStyle = '#2563eb';
+        ctx.beginPath();
+        ctx.arc(u.x, u.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (hasLeaflet) {
+      map = L.map('map', {
+        zoomControl: false,
+        attributionControl: false
+      }).setView([52.0115, 4.7104], 13);
+
+      const baseLayers = {
+        osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }),
+        cyclosm: L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { maxZoom: 19 }),
+        opentopo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17 })
+      };
+      window._baseLayers = baseLayers;
+      currentBase = baseLayers.osm.addTo(map);
+
+      cyclingNetworkLayer = L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png', {
+        maxZoom: 18,
+        opacity: 0.9
+      }).addTo(map);
+
+      hikingNetworkLayer = L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', {
+        maxZoom: 18,
+        opacity: 0.9
+      });
+
+      routeOutline = L.polyline([], {
+        color: '#1e3a8a',
+        weight: 8,
+        opacity: 0.35,
+        lineJoin: 'round'
+      }).addTo(map);
+
+      routeLine = L.polyline([], {
+        color: '#2563eb',
+        weight: 5,
+        opacity: 0.95,
+        lineJoin: 'round'
+      }).addTo(map);
+
+      map.on('click', (e) => {
+        waypoints.push({ lat: e.latlng.lat, lng: e.latlng.lng });
+        recalculateRoute();
+      });
+
+      let moveDebounce = null;
+      map.on('moveend', () => {
+        if (!networkActive) return;
+        if (map.getZoom() < 12) return;
+        clearTimeout(moveDebounce);
+        moveDebounce = setTimeout(() => {
+          loadJunctionNodes(true);
+        }, 700);
+      });
+    } else {
+      window.addEventListener('resize', renderFallbackMap);
+      fbCanvas.addEventListener('click', (e) => {
+        const rect = fbCanvas.getBoundingClientRect();
+        const ll = fbPxToLatLng(e.clientX - rect.left, e.clientY - rect.top);
+        waypoints.push({ lat: ll.lat, lng: ll.lng });
+        recalculateRoute();
+      });
+    }
+
+    function setMapView(lat, lng, zoom) {
+      fbCenter = { lat, lng };
+      if (zoom) fbZoom = zoom;
+      if (hasLeaflet && map) {
+        map.invalidateSize();
+        map.setView([lat, lng], zoom || map.getZoom(), { animate: false });
+      } else {
+        renderFallbackMap();
+      }
+    }
+
+    function setSportMode(mode) {
+      sportMode = mode;
+      document.getElementById('modeEbike').classList.toggle('active', mode === 'ebike');
+      document.getElementById('modeWalk').classList.toggle('active', mode === 'walk');
+
+      if (mode === 'ebike') {
+        document.getElementById('headerTitle').textContent = 'e-Bike Navigatie Pro';
+        document.getElementById('btnNetworkLayer').textContent = 'Knooppunten';
+        document.getElementById('statExtraLbl').textContent = `Accu (${batteryWh}Wh)`;
+        if (hasLeaflet && routeLine) {
+          routeLine.setStyle({ color: '#2563eb' });
+          if (networkActive) {
+            map.removeLayer(hikingNetworkLayer);
+            cyclingNetworkLayer.addTo(map).bringToFront();
+          }
+        }
+        document.getElementById('btnNetworkLayer').textContent = 'ANWB Knooppunten';
+        showToast('Profiel: e-Bike (ANWB/LF knooppunten & fietspaden)');
+      } else {
+        document.getElementById('headerTitle').textContent = 'Wandel Navigatie Pro';
+        document.getElementById('btnNetworkLayer').textContent = 'Wandelnetwerk';
+        document.getElementById('statExtraLbl').textContent = 'Kcal verbruik';
+        if (hasLeaflet && routeLine) {
+          routeLine.setStyle({ color: '#0d9488' });
+          if (networkActive) {
+            map.removeLayer(cyclingNetworkLayer);
+            hikingNetworkLayer.addTo(map).bringToFront();
+          }
+        }
+        document.getElementById('btnNetworkLayer').textContent = 'Wandelpunten';
+        showToast('Profiel: Wandelen (wandelknooppunten & routes)');
+      }
+
+      if (networkActive) {
+        loadJunctionNodes(true);
+      }
+
+      if (waypoints.length >= 2) {
+        recalculateRoute();
+      } else {
+        updateTelemetryUI();
+        renderFallbackMap();
+      }
+    }
+
+    document.getElementById('modeEbike').onclick = () => setSportMode('ebike');
+    document.getElementById('modeWalk').onclick = () => setSportMode('walk');
+
+    async function fetchElevations(coords) {
+      if (!coords.length) return [];
+      const maxSamples = 80;
+      const step = Math.max(1, Math.floor(coords.length / maxSamples));
+      const sampled = [];
+      for (let i = 0; i < coords.length; i += step) {
+        sampled.push(coords[i]);
+      }
+      if (sampled[sampled.length - 1] !== coords[coords.length - 1]) {
+        sampled.push(coords[coords.length - 1]);
+      }
+
+      const lats = sampled.map(c => c[0].toFixed(5)).join(',');
+      const lngs = sampled.map(c => c[1].toFixed(5)).join(',');
+
+      try {
+        const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`);
+        if (!res.ok) throw new Error('Elevation API fout');
+        const data = await res.json();
+        return data.elevation || [];
+      } catch (e) {
+        return sampled.map(() => 0);
+      }
+    }
+
+    function renderMarkers() {
+      if (!hasLeaflet) {
+        renderFallbackMap();
+        return;
+      }
+      markers.forEach(m => map.removeLayer(m));
+      markers = [];
+
+      waypoints.forEach((wp, idx) => {
+        let cls = 'wp-pin';
+        let label = idx + 1;
+        if (idx === 0) { cls += ' start'; label = 'S'; }
+        else if (idx === waypoints.length - 1) { cls += ' end'; label = 'E'; }
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="${cls}">${label}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+
+        const marker = L.marker([wp.lat, wp.lng], { icon, draggable: true }).addTo(map);
+        marker.on('dragend', (e) => {
+          const pos = e.target.getLatLng();
+          waypoints[idx] = { lat: pos.lat, lng: pos.lng };
+          recalculateRoute();
+        });
+        marker.on('click', () => {
+          waypoints.splice(idx, 1);
+          recalculateRoute();
+          showToast('Routepunt verwijderd');
+        });
+        markers.push(marker);
+      });
+    }
+
+    async function recalculateRoute() {
+      renderMarkers();
+
+      if (waypoints.length < 2) {
+        routeCoords = waypoints.map(w => [w.lat, w.lng, 0]);
+        if (hasLeaflet) {
+          routeOutline.setLatLngs([]);
+          routeLine.setLatLngs([]);
+        }
+        routeSteps = [];
+        lastStats = { distKm: 0, durationSec: 0, ascent: 0, descent: 0, maxGrade: 0, batteryPct: 0, surfaceSummary: '-' };
+        updateTelemetryUI();
+        drawElevationChart([]);
+        renderFallbackMap();
+        return;
+      }
+
+      if (!autoSnapRoads) {
+        await buildDirectRoute();
+        return;
+      }
+
+      const profile = sportMode === 'ebike' ? 'cycling' : 'foot';
+      const coordStr = waypoints.map(w => `${w.lng.toFixed(6)},${w.lat.toFixed(6)}`).join(';');
+      const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Router fout');
+        const data = await res.json();
+        if (data.code !== 'Ok' || !data.routes || !data.routes.length) {
+          throw new Error('Geen route');
+        }
+
+        const route = data.routes[0];
+        const rawCoords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+        if (hasLeaflet) {
+          routeOutline.setLatLngs(rawCoords);
+          routeLine.setLatLngs(rawCoords);
+        }
+
+        routeSteps = [];
+        (route.legs || []).forEach(leg => {
+          (leg.steps || []).forEach(st => {
+            if (st.name || st.maneuver) {
+              routeSteps.push({
+                instruction: formatManeuver(st),
+                distance: st.distance,
+                location: [st.maneuver.location[1], st.maneuver.location[0]]
+              });
+            }
+          });
+        });
+
+        const distKm = route.distance / 1000;
+        const speed = sportMode === 'ebike' ? ebikeSpeedKmh : walkSpeedKmh;
+        const durationSec = (distKm / speed) * 3600;
+
+        const elevations = await fetchElevations(rawCoords);
+        let ascent = 0, descent = 0, maxGrade = 0;
+        for (let i = 1; i < elevations.length; i++) {
+          const diff = elevations[i] - elevations[i - 1];
+          if (diff > 0.5) ascent += diff;
+          if (diff < -0.5) descent += Math.abs(diff);
+          const segKm = distKm / Math.max(1, elevations.length - 1);
+          if (segKm > 0.01) {
+            const grade = Math.abs((diff / (segKm * 1000)) * 100);
+            if (grade > maxGrade && grade < 35) maxGrade = grade;
+          }
+        }
+
+        const estWhUsed = (distKm * 6.5) + (ascent * 0.35);
+        const batteryPct = Math.min(100, Math.round((estWhUsed / batteryWh) * 100));
+
+        routeCoords = rawCoords.map((c, i) => {
+          const eleIdx = Math.min(elevations.length - 1, Math.floor((i / rawCoords.length) * elevations.length));
+          return [c[0], c[1], elevations[eleIdx] || 0];
+        });
+
+        lastStats = {
+          distKm,
+          durationSec,
+          ascent: Math.round(ascent),
+          descent: Math.round(descent),
+          maxGrade: maxGrade.toFixed(1),
+          batteryPct,
+          surfaceSummary: sportMode === 'ebike' ? 'Verharde fietspaden & wegen' : 'Wandelpaden & voetwegen'
+        };
+
+        updateTelemetryUI();
+        drawElevationChart(elevations);
+        renderFallbackMap();
+      } catch (err) {
+        await buildDirectRoute();
+        showToast('Directe lijn (router tijdelijk onbereikbaar)');
+      }
+    }
+
+    async function buildDirectRoute() {
+      const rawCoords = waypoints.map(w => [w.lat, w.lng]);
+      if (hasLeaflet) {
+        routeOutline.setLatLngs(rawCoords);
+        routeLine.setLatLngs(rawCoords);
+      }
+      let totalKm = 0;
+      for (let i = 1; i < waypoints.length; i++) {
+        totalKm += haversineKm(waypoints[i - 1].lat, waypoints[i - 1].lng, waypoints[i].lat, waypoints[i].lng);
+      }
+      const speed = sportMode === 'ebike' ? ebikeSpeedKmh : walkSpeedKmh;
+      const elevations = await fetchElevations(rawCoords);
+      routeCoords = rawCoords.map((c, i) => [c[0], c[1], elevations[i] || 0]);
+      lastStats = {
+        distKm: totalKm,
+        durationSec: (totalKm / speed) * 3600,
+        ascent: 0,
+        descent: 0,
+        maxGrade: '0.0',
+        batteryPct: Math.min(100, Math.round(((totalKm * 6.5) / batteryWh) * 100)),
+        surfaceSummary: 'Hemelsbrede offline lijn'
+      };
+      updateTelemetryUI();
+      drawElevationChart(elevations);
+      renderFallbackMap();
+    }
+
+    function formatManeuver(step) {
+      const mod = step.maneuver?.modifier || '';
+      const street = step.name ? ` naar ${step.name}` : '';
+      const mapDir = {
+        'left': 'Linksaf',
+        'right': 'Rechtsaf',
+        'slight left': 'Flauw links',
+        'slight right': 'Flauw rechts',
+        'sharp left': 'Scherp links',
+        'sharp right': 'Scherp rechts',
+        'straight': 'Rechtdoor',
+        'uturn': 'Keer om'
+      };
+      return `${mapDir[mod] || 'Volg route'}${street}`;
+    }
+
+    function updateTelemetryUI() {
+      document.getElementById('statDist').textContent = `${lastStats.distKm.toFixed(1).replace('.', ',')} km`;
+      document.getElementById('statTime').textContent = formatDuration(lastStats.durationSec);
+      document.getElementById('statElev').textContent = `+${lastStats.ascent} / -${lastStats.descent} m`;
+
+      if (sportMode === 'ebike') {
+        document.getElementById('statBattery').textContent = lastStats.distKm > 0 ? `~${lastStats.batteryPct}%` : '-- %';
+      } else {
+        const kcal = Math.round(lastStats.distKm * 58 + lastStats.ascent * 0.8);
+        document.getElementById('statBattery').textContent = lastStats.distKm > 0 ? `${kcal} kcal` : '--';
+      }
+
+      document.getElementById('elevSummary').textContent =
+        lastStats.distKm > 0
+          ? `Max helling ${lastStats.maxGrade}% · ${lastStats.surfaceSummary}`
+          : 'Tik op de kaart om je route te starten';
+    }
+
+    function drawElevationChart(elevs) {
+      const canvas = document.getElementById('elevCanvas');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, rect.width * dpr);
+      canvas.height = Math.max(1, rect.height * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      if (!elevs || elevs.length < 2) return;
+
+      const minE = Math.min(...elevs);
+      const maxE = Math.max(...elevs);
+      const span = Math.max(5, maxE - minE);
+
+      const grad = ctx.createLinearGradient(0, 0, 0, rect.height);
+      if (sportMode === 'ebike') {
+        grad.addColorStop(0, 'rgba(59, 130, 246, 0.55)');
+        grad.addColorStop(1, 'rgba(59, 130, 246, 0.05)');
+        ctx.strokeStyle = '#60a5fa';
+      } else {
+        grad.addColorStop(0, 'rgba(20, 184, 166, 0.55)');
+        grad.addColorStop(1, 'rgba(20, 184, 166, 0.05)');
+        ctx.strokeStyle = '#2dd4bf';
+      }
+
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      elevs.forEach((e, idx) => {
+        const x = (idx / (elevs.length - 1)) * rect.width;
+        const y = rect.height - 4 - ((e - minE) / span) * (rect.height - 12);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      ctx.lineTo(rect.width, rect.height);
+      ctx.lineTo(0, rect.height);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    document.getElementById('btnZoomIn').onclick = () => {
+      if (hasLeaflet && map) map.zoomIn();
+      else { fbZoom = Math.min(18, fbZoom + 1); renderFallbackMap(); }
+    };
+
+    document.getElementById('btnZoomOut').onclick = () => {
+      if (hasLeaflet && map) map.zoomOut();
+      else { fbZoom = Math.max(5, fbZoom - 1); renderFallbackMap(); }
+    };
+
+    function updateUserPin(lat, lng) {
+      fbUserPos = { lat, lng };
+      if (hasLeaflet && map) {
+        if (!userMarker) {
+          userMarker = L.circleMarker([lat, lng], {
+            radius: 9,
+            color: '#ffffff',
+            weight: 3,
+            fillColor: '#2563eb',
+            fillOpacity: 1
+          }).addTo(map);
+        } else {
+          userMarker.setLatLng([lat, lng]);
+        }
+        userMarker.bringToFront();
+      } else {
+        renderFallbackMap();
+      }
+    }
+
+    let locateProgrammaticMove = false;
+    function focusMapOnPosition(lat, lng, zoom = 15, statusText = null) {
+      fbCenter = { lat, lng };
+      if (zoom) fbZoom = zoom;
+      updateUserPin(lat, lng);
+
+      if (hasLeaflet && map) {
+        locateProgrammaticMove = true;
+        map.invalidateSize();
+        map.stop();
+        const targetZoom = zoom || Math.max(map.getZoom(), 15);
+        map.setView([lat, lng], targetZoom, { animate: false });
+        setTimeout(() => {
+          map.setView([lat, lng], targetZoom, { animate: false });
+          locateProgrammaticMove = false;
+        }, 120);
+      } else {
+        renderFallbackMap();
+      }
+
+      if (statusText) {
+        showToast(statusText);
+      }
+    }
+
+    document.getElementById('btnLocate').onclick = () => {
+      if (!navigator.geolocation) {
+        showToast('GPS niet ondersteund');
+        return;
+      }
+      showToast('GPS-positie zoeken...');
+
+      const onSuccess = (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        const accText = accuracy ? ` (±${Math.round(accuracy)} m)` : '';
+        focusMapOnPosition(latitude, longitude, 15, `Positie gevonden${accText}`);
+      };
+
+      const onHighAccError = (err) => {
+        if (err && err.code === 1) {
+          showToast('Geen toegang tot GPS-locatie (controleer toestemming)');
+          return;
+        }
+        // Fallback to cached/network position if high accuracy times out
+        navigator.geolocation.getCurrentPosition(
+          onSuccess,
+          (err2) => {
+            if (err2 && err2.code === 1) {
+              showToast('Geen toegang tot GPS-locatie (controleer toestemming)');
+            } else {
+              showToast('GPS-positie kon niet worden bepaald (time-out)');
+            }
+          },
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+        );
+      };
+
+      navigator.geolocation.getCurrentPosition(
+        onSuccess,
+        onHighAccError,
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 }
+      );
+    };
+
+    document.getElementById('btnCompass').onclick = function () {
+      headingUp = !headingUp;
+      this.classList.toggle('active-nav', headingUp);
+      showToast(headingUp ? 'Kaart volgt GPS-positie' : 'Kaartoriëntatie: Noord boven');
+    };
+
+    document.getElementById('baseLayerSelect').onchange = (e) => {
+      if (!hasLeaflet || !window._baseLayers) {
+        showToast('Kaartlaag geselecteerd');
+        return;
+      }
+      map.removeLayer(currentBase);
+      currentBase = window._baseLayers[e.target.value].addTo(map);
+      if (networkActive) {
+        (sportMode === 'ebike' ? cyclingNetworkLayer : hikingNetworkLayer).bringToFront();
+      }
+    };
+
+    document.getElementById('btnNetworkLayer').onclick = function () {
+      networkActive = !networkActive;
+      if (hasLeaflet && map) {
+        const activeLayer = sportMode === 'ebike' ? cyclingNetworkLayer : hikingNetworkLayer;
+        if (networkActive) {
+          activeLayer.addTo(map).bringToFront();
+          this.classList.remove('inactive');
+          loadJunctionNodes(true);
+        } else {
+          map.removeLayer(cyclingNetworkLayer);
+          map.removeLayer(hikingNetworkLayer);
+          clearNodeMarkers();
+          loadedNodes = [];
+          this.classList.add('inactive');
+        }
+      } else {
+        this.classList.toggle('inactive', !networkActive);
+        if (networkActive) loadJunctionNodes(true);
+        else { loadedNodes = []; renderFallbackMap(); }
+      }
+      showToast(networkActive
+        ? (sportMode === 'ebike' ? 'ANWB Fietsknooppunten aan' : 'Wandelknooppunten aan')
+        : 'Knooppuntenlaag uit');
+    };
+
+    document.getElementById('btnStartNav').onclick = function () {
+      const banner = document.getElementById('navBanner');
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        banner.classList.remove('visible');
+        this.textContent = '▶ Start Navigatie';
+        showToast(`Registratie gestopt (${recordedTrack.length} GPS-punten)`);
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        showToast('Geen GPS op dit toestel');
+        return;
+      }
+
+      recordedTrack = [];
+      banner.classList.add('visible');
+      this.textContent = '⏹ Stop Navigatie';
+      showToast('Live GPS-navigatie & registratie gestart');
+
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, speed } = pos.coords;
+          updateUserPin(latitude, longitude);
+          recordedTrack.push([latitude, longitude]);
+
+          const kmh = speed ? (speed * 3.6).toFixed(1).replace('.', ',') : '0,0';
+          document.getElementById('navSpeedLive').textContent = `${kmh} km/u`;
+
+          if (headingUp) {
+            if (hasLeaflet && map) map.panTo([latitude, longitude]);
+            else setMapView(latitude, longitude);
+          }
+
+          if (routeSteps.length) {
+            let closest = routeSteps[0];
+            let minD = Infinity;
+            routeSteps.forEach(st => {
+              const d = haversineKm(latitude, longitude, st.location[0], st.location[1]);
+              if (d < minD) { minD = d; closest = st; }
+            });
+            const meters = Math.round(minD * 1000);
+            document.getElementById('navNextStep').textContent =
+              meters < 1500 ? `Over ${meters} m: ${closest.instruction}` : closest.instruction;
+          }
+        },
+        () => showToast('GPS-signaal zwak'),
+        { enableHighAccuracy: true, maximumAge: 2000 }
+      );
+    };
+
+
+    function clearNodeMarkers() {
+      if (hasLeaflet && map) {
+        nodeMarkers.forEach(m => map.removeLayer(m));
+      }
+      nodeMarkers = [];
+    }
+
+    let lastNodeQueryKey = '';
+    async function loadJunctionNodes(silent = false) {
+      const center = (hasLeaflet && map) ? map.getCenter() : fbCenter;
+      const isWalk = sportMode === 'walk';
+      const osmKey = isWalk ? 'rwn_ref' : 'rcn_ref';
+      const radius = (hasLeaflet && map) ? Math.min(7000, Math.max(2500, Math.round(map.getZoom() >= 13 ? 3500 : 5500))) : 4500;
+      const queryKey = `${osmKey}_${center.lat.toFixed(2)}_${center.lng.toFixed(2)}_${radius}`;
+      if (silent && queryKey === lastNodeQueryKey && loadedNodes.length > 0) return;
+      lastNodeQueryKey = queryKey;
+
+      if (!silent) {
+        showToast(isWalk ? 'Wandelknooppunten laden...' : 'ANWB/LF fietsknooppunten laden...');
+      }
+      clearNodeMarkers();
+
+      const query = `[out:json][timeout:12];
+        (
+          node["${osmKey}"](around:${radius},${center.lat},${center.lng});
+          node["network:type"="node_network"]["${osmKey}"](around:${radius},${center.lat},${center.lng});
+        );out body 80;`;
+
+      try {
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          body: query
+        });
+        if (!res.ok) throw new Error('Overpass fout');
+        const data = await res.json();
+        const seen = new Set();
+        loadedNodes = [];
+
+        (data.elements || []).forEach(el => {
+          const ref = (el.tags && (el.tags[osmKey] || el.tags.ref)) ? String(el.tags[osmKey] || el.tags.ref).trim() : '';
+          if (!ref) return;
+          const key = `${ref}_${el.lat.toFixed(4)}_${el.lon.toFixed(4)}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          loadedNodes.push({
+            ref,
+            lat: el.lat,
+            lng: el.lon,
+            type: isWalk ? 'walk' : 'cycle'
+          });
+        });
+
+        if (!loadedNodes.length) {
+          if (!silent) showToast('Geen knooppunten gevonden in dit bereik');
+          renderFallbackMap();
+          return;
+        }
+
+        if (hasLeaflet && map) {
+          loadedNodes.forEach(nd => {
+            const icon = L.divIcon({
+              className: '',
+              html: `<div class="node-pin ${nd.type === 'walk' ? 'walk' : ''}">${nd.ref}</div>`,
+              iconSize: [24, 24],
+              iconAnchor: [12, 12]
+            });
+
+            const m = L.marker([nd.lat, nd.lng], { icon })
+              .addTo(map)
+              .bindPopup(
+                `<div style="font-size:12.5px;">
+                  <strong>Knooppunt ${nd.ref}</strong><br>
+                  <span style="color:#475569;">${nd.lat.toFixed(5)}, ${nd.lng.toFixed(5)}</span><br>
+                  <button onclick="addNodeToRoute(${nd.lat},${nd.lng},'${nd.ref.replace(/'/g, '')}')" style="margin-top:6px;padding:5px 9px;border:none;border-radius:6px;background:#0f172a;color:#fde047;font-weight:700;cursor:pointer;">+ Voeg knooppunt ${nd.ref} toe</button>
+                </div>`
+              );
+            nodeMarkers.push(m);
+          });
+        }
+
+        renderFallbackMap();
+        if (!silent) {
+          showToast(`${loadedNodes.length} knooppunten geladen (tik op een nummer om toe te voegen)`);
+        }
+      } catch (err) {
+        if (!silent) {
+          showToast('Knooppunten-server tijdelijk niet bereikbaar');
+        }
+      }
+    }
+
+    window.addNodeToRoute = (lat, lng, ref) => {
+      if (hasLeaflet && map) map.closePopup();
+      waypoints.push({ lat, lng, label: `KP ${ref}` });
+      recalculateRoute();
+      showToast(`Knooppunt ${ref} aan route toegevoegd`);
+    };
+
+    document.getElementById('btnLoadNodes').onclick = loadJunctionNodes;
+
+    document.getElementById('btnPoiSearch').onclick = async () => {
+      const center = (hasLeaflet && map) ? map.getCenter() : fbCenter;
+      showToast('Zoeken naar cafés, laadpunten & rustplekken...');
+      if (hasLeaflet && map) {
+        poiMarkers.forEach(m => map.removeLayer(m));
+        poiMarkers = [];
+      }
+
+      const query = `[out:json][timeout:10];
+        (
+          node["amenity"~"cafe|restaurant|charging_station|drinking_water"](around:3500,${center.lat},${center.lng});
+          node["tourism"="viewpoint"](around:3500,${center.lat},${center.lng});
+        );out body 25;`;
+
+      try {
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          body: query
+        });
+        const data = await res.json();
+        const elements = data.elements || [];
+        if (!elements.length) {
+          showToast('Geen POI’s gevonden in dit gebied');
+          return;
+        }
+
+        if (hasLeaflet && map) {
+          elements.forEach(el => {
+            const tags = el.tags || {};
+            const name = tags.name || tags.amenity || tags.tourism || 'Rustpunt';
+            let label = '☕';
+            if (tags.amenity === 'charging_station') label = '⚡ Laadpunt';
+            else if (tags.tourism === 'viewpoint') label = '👁 Uitzicht';
+            else if (tags.amenity === 'drinking_water') label = '💧 Water';
+
+            const icon = L.divIcon({
+              className: '',
+              html: `<div class="poi-pin">${label}</div>`,
+              iconAnchor: [16, 10]
+            });
+
+            const m = L.marker([el.lat, el.lon], { icon })
+              .addTo(map)
+              .bindPopup(`<strong>${name}</strong><br><button onclick="addPoiToRoute(${el.lat},${el.lon})" style="margin-top:6px;padding:5px 9px;border:none;border-radius:6px;background:#1d4ed8;color:#fff;font-weight:700;">+ Voeg toe als tussenpunt</button>`);
+            poiMarkers.push(m);
+          });
+        }
+
+        showToast(`${elements.length} POI’s gevonden`);
+      } catch (e) {
+        showToast('POI-server tijdelijk bezet');
+      }
+    };
+
+    window.addPoiToRoute = (lat, lng) => {
+      if (hasLeaflet && map) map.closePopup();
+      waypoints.push({ lat, lng });
+      recalculateRoute();
+      showToast('POI toegevoegd aan route');
+    };
+
+    document.querySelectorAll('.region-chip').forEach(chip => {
+      chip.onclick = () => {
+        document.querySelectorAll('.region-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        setMapView(parseFloat(chip.dataset.lat), parseFloat(chip.dataset.lng), parseInt(chip.dataset.zoom, 10));
+        if (networkActive) {
+          loadJunctionNodes(true);
+        }
+      };
+    });
+
+    document.getElementById('btnUndo').onclick = () => {
+      if (!waypoints.length) return;
+      waypoints.pop();
+      recalculateRoute();
+      showToast('Laatste punt verwijderd');
+    };
+
+    document.getElementById('btnLoop').onclick = () => {
+      if (waypoints.length < 2) {
+        showToast('Zet eerst minimaal 2 punten');
+        return;
+      }
+      waypoints.push({ ...waypoints[0] });
+      recalculateRoute();
+      showToast('Rondrit gesloten naar startpunt');
+    };
+
+    document.getElementById('btnClear').onclick = () => {
+      waypoints = [];
+      routeCoords = [];
+      if (hasLeaflet && map) {
+        poiMarkers.forEach(m => map.removeLayer(m));
+        poiMarkers = [];
+      }
+      recalculateRoute();
+      showToast('Route gewist');
+    };
+
+    function buildGpxString(name = 'Route') {
+      const pts = routeCoords.length ? routeCoords : waypoints.map(w => [w.lat, w.lng, 0]);
+      const trkpts = pts
+        .map(p => `      <trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"><ele>${Math.round(p[2] || 0)}</ele></trkpt>`)
+        .join('\n');
+
+      const wpts = waypoints
+        .map((w, i) => `  <wpt lat="${w.lat.toFixed(6)}" lon="${w.lng.toFixed(6)}"><name>${w.label || ('Punt ' + (i + 1))}</name></wpt>`)
+        .join('\n');
+
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="RoutePlanner Pro" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>${name}</name>
+    <time>${new Date().toISOString()}</time>
+  </metadata>
+${wpts}
+  <trk>
+    <name>${name}</name>
+    <type>${sportMode === 'ebike' ? 'e-Bike' : 'Wandelen'}</type>
+    <trkseg>
+${trkpts}
+    </trkseg>
+  </trk>
+</gpx>`;
+    }
+
+    function downloadGpx(filename = null) {
+      if (waypoints.length < 2) {
+        showToast('Teken eerst een route van minimaal 2 punten');
+        return;
+      }
+      const activeRegion = document.querySelector('.region-chip.active')?.textContent || 'Route';
+      const prefix = sportMode === 'ebike' ? 'eBike' : 'Wandel';
+      const safeName = (filename || `${prefix}_${activeRegion}_${lastStats.distKm.toFixed(1)}km`)
+        .replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      const blob = new Blob([buildGpxString(safeName)], { type: 'application/gpx+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeName}.gpx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`GPX opgeslagen: ${safeName}.gpx`);
+    }
+
+    document.getElementById('btnExportGpx').onclick = () => downloadGpx();
+
+    document.getElementById('btnImportGpx').onclick = () => {
+      document.getElementById('gpxFileInput').click();
+    };
+
+    document.getElementById('gpxFileInput').onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const xml = new DOMParser().parseFromString(ev.target.result, 'text/xml');
+          const trkpts = Array.from(xml.querySelectorAll('trkpt, rtept'));
+          if (!trkpts.length) {
+            showToast('Geen GPS-punten gevonden in GPX');
+            return;
+          }
+
+          const imported = trkpts.map(pt => [
+            parseFloat(pt.getAttribute('lat')),
+            parseFloat(pt.getAttribute('lon')),
+            parseFloat(pt.querySelector('ele')?.textContent || '0')
+          ]);
+
+          const step = Math.max(1, Math.floor(imported.length / 22));
+          waypoints = [];
+          for (let i = 0; i < imported.length; i += step) {
+            waypoints.push({ lat: imported[i][0], lng: imported[i][1] });
+          }
+          const last = imported[imported.length - 1];
+          if (waypoints[waypoints.length - 1].lat !== last[0]) {
+            waypoints.push({ lat: last[0], lng: last[1] });
+          }
+
+          routeCoords = imported;
+          if (hasLeaflet && routeOutline && routeLine) {
+            routeOutline.setLatLngs(imported.map(p => [p[0], p[1]]));
+            routeLine.setLatLngs(imported.map(p => [p[0], p[1]]));
+            map.fitBounds(routeLine.getBounds(), { padding: [55, 55] });
+          }
+          renderMarkers();
+
+          let totalKm = 0;
+          for (let i = 1; i < imported.length; i++) {
+            totalKm += haversineKm(imported[i - 1][0], imported[i - 1][1], imported[i][0], imported[i][1]);
+          }
+          const speed = sportMode === 'ebike' ? ebikeSpeedKmh : walkSpeedKmh;
+          const elevs = imported.map(p => p[2]);
+          lastStats = {
+            distKm: totalKm,
+            durationSec: (totalKm / speed) * 3600,
+            ascent: 0,
+            descent: 0,
+            maxGrade: '0.0',
+            batteryPct: Math.min(100, Math.round(((totalKm * 6.5) / batteryWh) * 100)),
+            surfaceSummary: 'Geïmporteerde GPX-track'
+          };
+          updateTelemetryUI();
+          drawElevationChart(elevs);
+          renderFallbackMap();
+          showToast(`GPX geladen (${totalKm.toFixed(1)} km)`);
+        } catch (err) {
+          showToast('Fout bij lezen van GPX-bestand');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    };
+
+    const backdrop = document.getElementById('drawerBackdrop');
+    const drawerContent = document.getElementById('drawerContent');
+
+    function openDrawer(html) {
+      drawerContent.innerHTML = html;
+      backdrop.classList.add('open');
+      const closeBtn = drawerContent.querySelector('.close-drawer');
+      if (closeBtn) closeBtn.onclick = closeDrawer;
+    }
+
+    function closeDrawer() {
+      backdrop.classList.remove('open');
+    }
+
+    backdrop.onclick = (e) => {
+      if (e.target === backdrop) closeDrawer();
+    };
+
+    function openRouteAnalysis() {
+      const stepsHtml = routeSteps.length
+        ? routeSteps.slice(0, 15).map((s, idx) =>
+            `<div style="padding:7px 0; border-bottom:1px solid #e2e8f0; font-size:13px;">
+              <strong>${idx + 1}.</strong> ${s.instruction} <span style="color:#64748b;">(${Math.round(s.distance)} m)</span>
+            </div>`
+          ).join('')
+        : '<p style="font-size:13px; color:#64748b;">Teken eerst een route van minimaal 2 punten om afslagen en hoogte-analyse te zien.</p>';
+
+      openDrawer(`
+        <div class="drawer-header">
+          <h2>Uitgebreide Route-Analyse (${sportMode === 'ebike' ? 'e-Bike' : 'Wandelen'})</h2>
+          <button class="close-drawer">×</button>
+        </div>
+        <div class="info-pill-grid">
+          <div class="info-card">
+            <strong>Totale afstand</strong>
+            <span>${lastStats.distKm.toFixed(1).replace('.', ',')} km</span>
+          </div>
+          <div class="info-card">
+            <strong>Geschatte reistijd</strong>
+            <span>${formatDuration(lastStats.durationSec)} (${sportMode === 'ebike' ? ebikeSpeedKmh : walkSpeedKmh} km/u)</span>
+          </div>
+          <div class="info-card">
+            <strong>Stijgen / Dalen</strong>
+            <span>+${lastStats.ascent} m / -${lastStats.descent} m</span>
+          </div>
+          <div class="info-card">
+            <strong>${sportMode === 'ebike' ? `Accu (${batteryWh} Wh)` : 'Energieverbruik'}</strong>
+            <span>${sportMode === 'ebike' ? `~${lastStats.batteryPct}% verbruik` : `~${Math.round(lastStats.distKm * 58)} kcal`}</span>
+          </div>
+        </div>
+        <p style="font-size:12.5px; color:#475569;">
+          <strong>Ondergrond & Helling:</strong> ${lastStats.surfaceSummary} · Maximale stijging ca. <strong>${lastStats.maxGrade}%</strong>.
+        </p>
+        <h3 style="font-size:14px; margin:14px 0 6px; color:#0f172a;">Turn-by-Turn Routebeschrijving</h3>
+        <div>${stepsHtml}</div>
+      `);
+    }
+
+    document.getElementById('btnRouteDetails').onclick = openRouteAnalysis;
+    document.getElementById('elevContainer').onclick = openRouteAnalysis;
+
+    document.getElementById('btnMenu').onclick = () => {
+      openDrawer(`
+        <div class="drawer-header">
+          <h2>e-Bike & Wandel Instellingen</h2>
+          <button class="close-drawer">×</button>
+        </div>
+        <div class="field-group">
+          <label>Gemiddelde e-Bike snelheid (km/u)</label>
+          <input type="number" id="inpEbikeSpeed" value="${ebikeSpeedKmh}" min="12" max="45" />
+        </div>
+        <div class="field-group">
+          <label>Accucapaciteit e-Bike (Wh)</label>
+          <input type="number" id="inpBatteryWh" value="${batteryWh}" min="250" max="1500" step="25" />
+        </div>
+        <div class="field-group">
+          <label>Gemiddelde wandelsnelheid (km/u)</label>
+          <input type="number" id="inpWalkSpeed" value="${walkSpeedKmh}" min="2" max="10" step="0.5" />
+        </div>
+        <div class="field-group">
+          <label>Routeberekening</label>
+          <select id="selSnap">
+            <option value="true" ${autoSnapRoads ? 'selected' : ''}>Volg fietspaden / wandelpaden (OSRM)</option>
+            <option value="false" ${!autoSnapRoads ? 'selected' : ''}>Hemelsbrede lijnen (offline)</option>
+          </select>
+        </div>
+        <button class="primary-btn" id="btnSaveSettings">Instellingen opslaan</button>
+        <button class="amber-btn" id="btnOpenNodeSeqFromMenu">Knooppuntenreeks invoeren (ANWB/LF)</button>
+      `);
+
+      document.getElementById('btnSaveSettings').onclick = () => {
+        ebikeSpeedKmh = parseFloat(document.getElementById('inpEbikeSpeed').value) || 22;
+        batteryWh = parseFloat(document.getElementById('inpBatteryWh').value) || 625;
+        walkSpeedKmh = parseFloat(document.getElementById('inpWalkSpeed').value) || 5;
+        autoSnapRoads = document.getElementById('selSnap').value === 'true';
+
+        localStorage.setItem('rp_ebike_speed', ebikeSpeedKmh);
+        localStorage.setItem('rp_bat_wh', batteryWh);
+        localStorage.setItem('rp_walk_speed', walkSpeedKmh);
+        localStorage.setItem('rp_snap', autoSnapRoads);
+
+        setSportMode(sportMode);
+        closeDrawer();
+        showToast('Instellingen opgeslagen');
+      };
+      document.getElementById('btnOpenNodeSeqFromMenu').onclick = openJunctionPlanner;
+    };
+
+    document.getElementById('btnFavorites').onclick = () => {
+      const saved = JSON.parse(localStorage.getItem('rp_saved_routes_v2') || '[]');
+      const listHtml = saved.length
+        ? saved.map((r, i) => `
+            <div class="saved-item">
+              <div class="saved-item-info">
+                <strong>${r.mode === 'walk' ? '🥾' : '⚡'} ${r.name}</strong>
+                <span>${r.km} km · +${r.ascent || 0} m · ${r.waypoints.length} punten</span>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button class="act-btn primary" style="padding:0 10px;" onclick="loadSavedRoute(${i})">Open</button>
+                <button class="act-btn danger" style="padding:0 10px;" onclick="deleteSavedRoute(${i})">×</button>
+              </div>
+            </div>
+          `).join('')
+        : '<p style="font-size:13px; color:#64748b;">Nog geen opgeslagen routes op dit toestel.</p>';
+
+      openDrawer(`
+        <div class="drawer-header">
+          <h2>Opgeslagen Routes</h2>
+          <button class="close-drawer">×</button>
+        </div>
+        <div class="field-group">
+          <label>Huidige route bewaren als</label>
+          <input type="text" id="inpRouteName" placeholder="Bijv. Rondje Reeuwijkse Plassen" />
+          <button class="primary-btn" id="btnSaveCurrentRoute">Huidige route opslaan</button>
+        </div>
+        <hr style="border:none; border-top:1px solid #cbd5e1; margin:14px 0;">
+        ${listHtml}
+      `);
+
+      document.getElementById('btnSaveCurrentRoute').onclick = () => {
+        if (waypoints.length < 2) {
+          showToast('Teken eerst een route');
+          return;
+        }
+        const name = document.getElementById('inpRouteName').value.trim() || `Route ${new Date().toLocaleDateString('nl-NL')}`;
+        const list = JSON.parse(localStorage.getItem('rp_saved_routes_v2') || '[]');
+        list.unshift({
+          name,
+          mode: sportMode,
+          km: lastStats.distKm.toFixed(1).replace('.', ','),
+          ascent: lastStats.ascent,
+          waypoints
+        });
+        localStorage.setItem('rp_saved_routes_v2', JSON.stringify(list));
+        closeDrawer();
+        showToast('Route opgeslagen');
+      };
+    };
+
+    window.loadSavedRoute = (idx) => {
+      const list = JSON.parse(localStorage.getItem('rp_saved_routes_v2') || '[]');
+      if (!list[idx]) return;
+      waypoints = list[idx].waypoints;
+      if (list[idx].mode) setSportMode(list[idx].mode);
+      recalculateRoute().then(() => {
+        if (hasLeaflet && routeLine && routeCoords.length > 1) {
+          map.fitBounds(routeLine.getBounds(), { padding: [55, 55] });
+        }
+      });
+      closeDrawer();
+      showToast(`Geladen: ${list[idx].name}`);
+    };
+
+    window.deleteSavedRoute = (idx) => {
+      const list = JSON.parse(localStorage.getItem('rp_saved_routes_v2') || '[]');
+      list.splice(idx, 1);
+      localStorage.setItem('rp_saved_routes_v2', JSON.stringify(list));
+      document.getElementById('btnFavorites').click();
+    };
+
+
+    function openJunctionPlanner() {
+      openDrawer(`
+        <div class="drawer-header">
+          <h2>Knooppuntenroute Samenstellen</h2>
+          <button class="close-drawer">×</button>
+        </div>
+        <p style="font-size:13px; color:#475569; line-height:1.45;">
+          Laad eerst de knooppunten in je kaartbeeld via <strong>⊕ Punten</strong> en tik op nummers op de kaart, of voer hier een reeks knooppuntnummers in (bijv. <code>42, 18, 19, 73</code>).
+        </p>
+        <div class="field-group">
+          <label>Knooppuntnummers (gescheiden door komma of spatie)</label>
+          <input type="text" id="inpNodeSeq" placeholder="Bijv. 42, 18, 19, 73" />
+        </div>
+        <button class="primary-btn" id="btnApplyNodeSeq">Route opbouwen uit knooppunten</button>
+        <button class="amber-btn" id="btnFetchNodesNow">Laad knooppunten in huidige regio</button>
+      `);
+
+      document.getElementById('btnFetchNodesNow').onclick = () => {
+        closeDrawer();
+        loadJunctionNodes();
+      };
+
+      document.getElementById('btnApplyNodeSeq').onclick = async () => {
+        const raw = document.getElementById('inpNodeSeq').value.trim();
+        if (!raw) {
+          showToast('Vul minimaal 2 knooppuntnummers in');
+          return;
+        }
+        const nums = raw.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+        if (nums.length < 2) {
+          showToast('Vul minimaal 2 knooppunten in');
+          return;
+        }
+
+        if (!loadedNodes.length) {
+          await loadJunctionNodes();
+        }
+
+        const matched = [];
+        for (const n of nums) {
+          const found = loadedNodes.find(item => item.ref.toLowerCase() === n.toLowerCase());
+          if (found) matched.push({ lat: found.lat, lng: found.lng, label: `KP ${found.ref}` });
+        }
+
+        if (matched.length < 2) {
+          showToast('Niet genoeg knooppunten gevonden in huidige regio');
+          return;
+        }
+
+        waypoints = matched;
+        closeDrawer();
+        await recalculateRoute();
+        if (hasLeaflet && routeLine && routeCoords.length > 1) {
+          map.fitBounds(routeLine.getBounds(), { padding: [55, 55] });
+        }
+        showToast(`Route opgebouwd via ${matched.length} knooppunten`);
+      };
+    }
+
+    document.getElementById('btnNetworkLayer').addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openJunctionPlanner();
+    });
+
+    document.getElementById('btnSdInfo').onclick = () => {
+      openDrawer(`
+        <div class="drawer-header">
+          <h2>GPX Export voor microSD (FAT32)</h2>
+          <button class="close-drawer">×</button>
+        </div>
+        <p style="font-size:13.5px; color:#334155; line-height:1.5;">
+          Exporteert je route als <strong>GPX 1.1</strong> inclusief hoogtepunten (<code>&lt;ele&gt;</code>) en waypoints, direct bruikbaar op je microSD-kaart of in Komoot.
+        </p>
+        <div class="field-group">
+          <label>Bestandsnaam (zonder .gpx)</label>
+          <input type="text" id="inpSdName" value="${sportMode === 'ebike' ? 'ebike_route_01' : 'wandel_route_01'}" />
+        </div>
+        <button class="amber-btn" id="btnDownloadSdGpx">Download GPX voor SD-kaart</button>
+      `);
+
+      document.getElementById('btnDownloadSdGpx').onclick = () => {
+        const fname = document.getElementById('inpSdName').value.trim() || 'route_01';
+        downloadGpx(fname);
+        closeDrawer();
+      };
+    };
+
+    setSportMode('ebike');
+    if (!hasLeaflet) {
+      renderFallbackMap();
+      showToast('Canvas-kaart actief (geen internet/CDN)');
+    }
+  </script>
+</body>
+</html>
