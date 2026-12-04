@@ -1,22 +1,23 @@
 {
-  "name": "Fiets & Wandel Navigatie",
+  "name": "FietsNav — E-Bike & Wandel Navigatie",
   "short_name": "FietsNav",
-  "description": "Standalone fiets- en wandelrouteplanner met knooppunten, hoogtemeters en offline route-opslag.",
+  "description": "E-bike, fiets- en wandelnavigatie met routebeheer, weersverwachting, afsluitingen en offline routes.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "any",
+  "orientation": "portrait-primary",
   "background_color": "#26406E",
   "theme_color": "#26406E",
+  "lang": "nl",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%2326406E'/%3E%3Ccircle cx='96' cy='96' r='58' fill='none' stroke='%23DAA24F' stroke-width='12'/%3E%3Cpolygon points='118,74 104,108 70,118 84,84' fill='%23DAA24F'/%3E%3C/svg%3E",
+      "src": "icon-192.svg",
       "sizes": "192x192",
       "type": "image/svg+xml",
       "purpose": "any maskable"
     },
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%2326406E'/%3E%3Ccircle cx='256' cy='256' r='154' fill='none' stroke='%23DAA24F' stroke-width='30'/%3E%3Cpolygon points='316,196 278,288 186,316 224,224' fill='%23DAA24F'/%3E%3C/svg%3E",
+      "src": "icon-512.svg",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any maskable"
